@@ -4,7 +4,7 @@
   if (window.__t3ModelPickerHoverInstalled) return;
   window.__t3ModelPickerHoverInstalled = true;
 
-  const HOVER_DELAY_MS = 700;
+  const HOVER_DELAY_MS = 400;
   const TRIGGER_SELECTOR = 'button[data-chat-provider-model-picker="true"]';
   const BLOCKING_POPUP_SELECTOR =
     '[data-model-picker-content], [data-slot="dialog-popup"], [data-slot="popover-popup"], [role="menu"]';

@@ -11,7 +11,7 @@ Personal UI & workflow customizations for **T3 Code Desktop (Nightly)**, loaded 
 | `t3-sidebar-power.js` | Fused top pill (**Group**, **Unread**, **Working**), animated Folder/Recent mode morph, auto-collapse folders on Project mode entry, scrollable Working drawer, Unread-only filter with click-to-keep-open, 10s "Just finished" pop-up cards, last-message sorting everywhere, same-project bracketed thread groups, native right-click menus, and monochrome **Mac mini** remote tags (hiding primary **MacBook Pro** tags). |
 | `t3-project-colors.js` | Automatic per-project accent colors extracted from project logos (keeping `No project` neutral), subtle sidebar accents, top header accent bar, and calibrated dark-Ocean user chat bubbles with high-contrast links. |
 | `t3-model-picker.css` | Minimal Ocean model picker styling. |
-| `t3-model-picker.js` | Auto-opens the model picker after hovering over its trigger button for 0.7 seconds. |
+| `t3-model-picker.js` | Auto-opens the model picker after hovering over its trigger button for 0.4 seconds. |
 
 ## Deploying Changes
 

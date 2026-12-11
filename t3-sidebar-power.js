@@ -2002,7 +2002,7 @@ li[data-t3-sg-grp-pos="last"]::before {
       pill.querySelector('[data-kind="working"]').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        setWorkingOpen(!workingOpen);
+        setWorkingOpen(unreadFilterOpen ? true : !workingOpen);
       });
       btnGroup.appendChild(pill);
     }
@@ -2462,7 +2462,7 @@ li[data-t3-sg-grp-pos="last"]::before {
       if (wrkBtn) {
         setAttrIfDiff(wrkBtn, 'data-active', !unreadFilterOpen && workingOpen ? '1' : '0');
         setAttrIfDiff(wrkBtn, 'data-has-work', workingThreads.length > 0 ? '1' : '0');
-        wrkBtn.title = workingOpen
+        wrkBtn.title = !unreadFilterOpen && workingOpen
           ? `Hide Working threads (${workingThreads.length})`
           : `Show Working threads (${workingThreads.length})`;
       }
