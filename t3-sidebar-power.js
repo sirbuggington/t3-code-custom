@@ -1,0 +1,3027 @@
+(() => {
+  'use strict';
+
+  if (window.__t3SidebarPowerInstalled) return;
+  window.__t3SidebarPowerInstalled = true;
+
+  const STYLE_ID = 't3-sidebar-power-style';
+  const CLIENT_SETTINGS_KEY = 't3code:client-settings:v1';
+  const COLOR_CACHE_KEY = 't3:project-colors:v1';
+  const WORK_OPEN_KEY = 't3:sidebar-power:work-open';
+  const UNREAD_OPEN_KEY = 't3:sidebar-power:unread-open';
+  const LOCAL_UNREAD_KEY = 't3:sidebar-power:local-unread';
+  const POPUP_TTL_MS = 10000;
+  const HYDRATION_GRACE_MS = 2800;
+
+  const FALLBACK_PALETTE = [
+    '#d4a24c', '#29bfb2', '#10b981', '#6366f1', '#e07a5f',
+    '#38bdf8', '#a78bfa', '#f472b6', '#f59e0b', '#22d3ee'
+  ];
+
+  const ICONS = {
+    recent: `<svg class="t3-sg-mico t3-sg-mico-recent" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>`,
+    folder: `<svg class="t3-sg-mico t3-sg-mico-folder" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+    workingDashed: `<svg class="t3-sg-spin-dashed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>`,
+    laptop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>`,
+    macMini: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>`,
+    check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
+    close: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`
+  };
+
+  const MAC_MINI_MASK_URI =
+    'url("data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="#000" stroke="none"/></svg>'
+    ) +
+    '")';
+
+  // Persistent caches of real cloned T3 DOM icons so Working / Done cards stay 100% authentic even when folders are collapsed
+  const projIconHtmlCache = new Map();
+  const envIconHtmlCache = new Map();
+  const provIconHtmlByThread = new Map();
+  const provIconHtmlByInstance = new Map();
+  const provIconHtmlByFamily = new Map();
+  let cachedRouter = null;
+  let cachedOnThreadActivate = null;
+  let cachedOnContextMenu = null;
+  let cachedContextMenuRef = null;
+
+  // Exact T3 Code built-in provider icons as fallback when a provider has no visible row to clone yet
+  const FALLBACK_PROVIDER_SVGS = {
+    codex: `<svg class="size-3.5 opacity-70 fill-current" viewBox="100 100 411 411" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M252.794 108.802C289.191 99.0484 326.265 110.305 351.148 135.135C385.113 126.072 422.85 134.862 449.492 161.505C476.136 188.149 484.925 225.888 475.862 259.85V259.854C500.696 284.735 511.95 321.81 502.198 358.207C492.447 394.602 464.161 421.084 430.215 430.217C421.083 464.162 394.603 492.448 358.206 502.199C321.812 511.951 284.734 500.693 259.852 475.864C225.887 484.927 188.15 476.137 161.507 449.495C134.864 422.851 126.073 385.111 135.136 351.149C110.304 326.266 99.0496 289.192 108.801 252.795C118.552 216.4 146.84 189.918 180.784 180.785C189.917 146.841 216.396 118.553 252.794 108.802ZM374.292 407.145C374.292 411.271 372.092 415.086 368.517 417.148L283.723 466.102C302.487 480.585 327.555 486.459 352.217 479.852C386.997 470.532 410.068 439.312 410.555 405.006V317.717C410.555 315.08 409.125 312.621 406.843 311.303L374.292 292.509V407.145ZM251.868 415.897C248.296 417.959 243.893 417.959 240.317 415.897L155.526 366.942C152.366 390.436 159.811 415.08 177.866 433.136H177.863C203.325 458.594 241.896 462.962 271.85 446.232L347.449 402.586C349.735 401.268 351.148 398.8 351.148 396.163V358.579L251.868 415.897ZM368.602 220.628C366.319 219.309 363.474 219.318 361.191 220.637L328.641 239.431L427.921 296.749C431.496 298.811 433.697 302.627 433.697 306.752V404.661C455.622 395.654 473.244 376.881 479.851 352.218C489.169 317.442 473.668 281.85 444.201 264.274L368.602 220.628ZM177.303 206.34C155.377 215.348 137.756 234.122 131.148 258.783C121.832 293.561 137.331 329.153 166.799 346.727L242.398 390.373C244.68 391.692 247.525 391.684 249.807 390.366L282.357 371.572L183.078 314.253C179.504 312.189 177.303 308.375 177.303 304.251V206.34ZM259.849 279.145V331.858L305.5 358.213L351.15 331.858V279.145L305.5 252.789L259.849 279.145ZM327.276 144.9C308.512 130.418 283.445 124.543 258.782 131.15C224.002 140.471 200.931 171.691 200.445 205.995V293.286C200.445 295.923 201.875 298.381 204.158 299.7L236.707 318.493V203.856C236.707 199.731 238.909 195.916 242.483 193.853L327.276 144.9ZM433.137 177.867C407.675 152.407 369.103 148.038 339.149 164.769L263.55 208.415C261.265 209.734 259.852 212.202 259.852 214.838V252.423L359.132 195.105C362.703 193.041 367.108 193.041 370.682 195.105L455.473 244.06C458.635 220.567 451.189 195.922 433.135 177.867H433.137Z"/></svg>`,
+    claude: `<svg class="size-3.5 opacity-80" viewBox="0 0 256 257" aria-hidden="true"><path fill="#d97757" d="m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0 82.05 1.426l4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z"/></svg>`,
+    antigravity: `<svg class="size-3.5 opacity-85" viewBox="0 0 128 128" fill="none" aria-hidden="true"><image href="data:image/png;base64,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" width="128" height="128"/></svg>`
+  };
+
+  // Runtime state
+  const bootTime = Date.now();
+  let seededStatuses = false;
+  const prevStatusByKey = new Map();
+  let cachedGroupedSetting = null;
+  let cachedProjectSortOrder = 'updated_at';
+  let lastSettingPollAt = 0;
+  let prevIsGrouped = null;
+  let pendingCollapseOnProjectEnter = false;
+
+  // Working drawer open state (closed by default for clean grouped view)
+  let workingOpen = false;
+  try {
+    workingOpen = sessionStorage.getItem(WORK_OPEN_KEY) === '1';
+  } catch {}
+
+  // Unread-only filter open state (replaces the removed Projects button)
+  let unreadFilterOpen = false;
+  try {
+    unreadFilterOpen = sessionStorage.getItem(UNREAD_OPEN_KEY) === '1';
+  } catch {}
+
+  // Unread threads detected via live working -> ready completion transitions
+  const localUnreadMap = new Map(); // threadKey -> completedAtMs
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(LOCAL_UNREAD_KEY) || '{}');
+    if (saved && typeof saved === 'object') {
+      for (const [k, v] of Object.entries(saved)) {
+        if (typeof v === 'number' && Number.isFinite(v)) localUnreadMap.set(k, v);
+      }
+    }
+  } catch {}
+
+  // Active 10-second completion pop-up cards: array of { key, thread, projInfo, envLabel, remainingMs, paused, el, fading }
+  const donePopups = [];
+  let lastTraySignature = '';
+  let lastWorkSignature = '';
+  let lastUnreadSignature = '';
+  let pinnedUnreadKey = null;
+  let lastDoneKeysSig = '';
+  let optimisticActiveKey = null;
+  let optimisticActiveUntil = 0;
+
+  function persistLocalUnread() {
+    try {
+      const obj = {};
+      for (const [k, v] of localUnreadMap.entries()) obj[k] = v;
+      sessionStorage.setItem(LOCAL_UNREAD_KEY, JSON.stringify(obj));
+    } catch {}
+  }
+
+  function setWorkingOpen(val) {
+    workingOpen = !!val;
+    if (workingOpen) {
+      unreadFilterOpen = false;
+      pinnedUnreadKey = null;
+    }
+    try {
+      sessionStorage.setItem(WORK_OPEN_KEY, workingOpen ? '1' : '0');
+      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadFilterOpen ? '1' : '0');
+    } catch {}
+    lastWorkSignature = '';
+    lastUnreadSignature = '';
+    scheduleSync();
+  }
+
+  function setUnreadFilterOpen(val) {
+    unreadFilterOpen = !!val;
+    if (!unreadFilterOpen) pinnedUnreadKey = null;
+    try {
+      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadFilterOpen ? '1' : '0');
+    } catch {}
+    lastUnreadSignature = '';
+    scheduleSync();
+  }
+
+  function slug(str) {
+    return String(str || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || '';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '').replace('#', '').trim();
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+    const n = parseInt(full, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function readProjectColor(proj) {
+    if (!proj) return null;
+    const title = String(proj.title || proj.displayName || '').trim();
+    if (proj.isScratch || !title || title.toLowerCase() === 'no project') return null;
+    const repoKey = proj.repositoryIdentity && proj.repositoryIdentity.canonicalKey;
+    const key = slug(repoKey || title || proj.id);
+    if (!key || key === 'no-project') return null;
+    try {
+      const cache = JSON.parse(localStorage.getItem(COLOR_CACHE_KEY) || '{}');
+      if (cache && cache[key] && cache[key].hex && cache[key].rgb) {
+        return { hex: cache[key].hex, rgb: cache[key].rgb };
+      }
+    } catch {}
+    let hash = 2166136261;
+    for (let i = 0; i < key.length; i++) {
+      hash ^= key.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const hex = FALLBACK_PALETTE[(hash >>> 0) % FALLBACK_PALETTE.length];
+    const rgb = hexToRgb(hex) || [130, 170, 210];
+    return { hex, rgb: `${rgb[0]}, ${rgb[1]}, ${rgb[2]}` };
+  }
+
+  function monogramForTitle(title) {
+    const raw = String(title || '').trim();
+    const words = raw.replace(/[^A-Za-z0-9\s]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return (words[0] ? words[0][0] : 'P').toUpperCase();
+  }
+
+  let disabledOldWorkingShelf = false;
+
+  // --- Client Settings (Native T3 Grouped Projects / Boring Sidebar + Disable Old Bottom Working Shelf) ---
+  function pollGroupedSetting() {
+    const now = Date.now();
+    if (now - lastSettingPollAt < 900 && cachedGroupedSetting !== null && disabledOldWorkingShelf) return;
+    lastSettingPollAt = now;
+    const bridge = window.desktopBridge;
+    if (bridge && typeof bridge.getClientSettings === 'function') {
+      bridge.getClientSettings().then((s) => {
+        if (s && typeof s === 'object') {
+          if (typeof s.sidebarProjectSortOrder === 'string') {
+            cachedProjectSortOrder = s.sidebarProjectSortOrder;
+          }
+          const next = !!s.boringSidebarEnabled;
+          if (cachedGroupedSetting !== next) {
+            cachedGroupedSetting = next;
+            scheduleSync();
+          }
+          // Turn off T3's built-in bottom Working shelf so our top Working section replaces it cleanly
+          if (!disabledOldWorkingShelf) {
+            disabledOldWorkingShelf = true;
+            if (s.sidebarWorkingShelfEnabled !== false && typeof bridge.setClientSettings === 'function') {
+              bridge.setClientSettings({ ...s, sidebarWorkingShelfEnabled: false }).then(() => {
+                window.dispatchEvent(new StorageEvent('storage', { key: CLIENT_SETTINGS_KEY }));
+              }).catch(() => {});
+            }
+          }
+        }
+      }).catch(() => {});
+    } else {
+      try {
+        const s = JSON.parse(localStorage.getItem(CLIENT_SETTINGS_KEY) || '{}') || {};
+        if (typeof s.sidebarProjectSortOrder === 'string') {
+          cachedProjectSortOrder = s.sidebarProjectSortOrder;
+        }
+        cachedGroupedSetting = !!s.boringSidebarEnabled;
+        if (!disabledOldWorkingShelf) {
+          disabledOldWorkingShelf = true;
+          if (s.sidebarWorkingShelfEnabled !== false) {
+            s.sidebarWorkingShelfEnabled = false;
+            const raw = JSON.stringify(s);
+            localStorage.setItem(CLIENT_SETTINGS_KEY, raw);
+            window.dispatchEvent(new StorageEvent('storage', { key: CLIENT_SETTINGS_KEY, newValue: raw }));
+            window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key: CLIENT_SETTINGS_KEY } }));
+          }
+        }
+      } catch {}
+    }
+  }
+
+  async function toggleNativeGroupedMode(currentGrouped) {
+    const nextVal = !currentGrouped;
+    if (nextVal) pendingCollapseOnProjectEnter = true;
+    cachedGroupedSetting = nextVal;
+    const bridge = window.desktopBridge;
+    try {
+      if (bridge && typeof bridge.getClientSettings === 'function' && typeof bridge.setClientSettings === 'function') {
+        const cur = (await bridge.getClientSettings()) || {};
+        await bridge.setClientSettings({ ...cur, boringSidebarEnabled: nextVal });
+        // Triggers T3's own Tvt(t4n) client-settings refresh listener -> immediate live React re-render
+        window.dispatchEvent(new StorageEvent('storage', { key: CLIENT_SETTINGS_KEY }));
+      } else {
+        let cur = {};
+        try { cur = JSON.parse(localStorage.getItem(CLIENT_SETTINGS_KEY) || '{}') || {}; } catch {}
+        cur.boringSidebarEnabled = nextVal;
+        const raw = JSON.stringify(cur);
+        localStorage.setItem(CLIENT_SETTINGS_KEY, raw);
+        window.dispatchEvent(new StorageEvent('storage', { key: CLIENT_SETTINGS_KEY, newValue: raw }));
+        window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key: CLIENT_SETTINGS_KEY } }));
+      }
+    } catch (err) {
+      console.error('[t3-sidebar-power] Failed toggling grouped projects:', err);
+    }
+    scheduleSync();
+  }
+
+  // --- Exact T3 Code Thread Status & Unread Logic (matching collapsible.js Kj / qj / Gj) ---
+  function threadKey(t) {
+    return `${t.environmentId}:${t.id}`;
+  }
+
+  function maxIso(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    const da = Date.parse(a);
+    const db = Date.parse(b);
+    if (Number.isNaN(da)) return b;
+    if (Number.isNaN(db)) return a;
+    return da >= db ? a : b;
+  }
+
+  function getThreadStatus(t) {
+    if (!t) return 'ready';
+    if (t.hasPendingApprovals || t.pendingSubagentRequest === 'approval') return 'approval';
+    if (t.hasPendingUserInput || t.pendingSubagentRequest === 'user_input') return 'input';
+    if ((t.pendingGuestMessageCount || 0) > 0) return 'request';
+    const rt = t.runtime || null;
+    if (rt) {
+      if (rt.status === 'running' && t.blockedOnThreadWait === true) return 'waiting';
+      if (rt.status === 'preparing') return 'preparing';
+      if (rt.status === 'queued' || rt.status === 'starting' || rt.status === 'running' || rt.status === 'waiting') {
+        return 'working';
+      }
+      if (rt.status === 'idle') return 'waiting';
+      if (rt.status === 'failed') {
+        return rt.lastErrorClass === 'usage_limit' ? 'limited' : 'failed';
+      }
+    }
+    if (t.remoteWorking) return 'working';
+    return 'ready';
+  }
+
+  function isActiveWorkingStatus(status) {
+    return (
+      status === 'working' ||
+      status === 'preparing' ||
+      status === 'waiting' ||
+      status === 'approval' ||
+      status === 'input' ||
+      status === 'request'
+    );
+  }
+
+  function isRunningStatus(status) {
+    return status === 'working' || status === 'preparing' || status === 'waiting';
+  }
+
+  const ACTIVE_SECTIONS = new Set(['pinned', 'active', 'working']);
+  const ALL_SECTIONS = new Set(['pinned', 'active', 'working', 'snoozed', 'settled']);
+
+  function isSettledOrExcluded(t, sectionByThreadKey) {
+    if (!t || t.archivedAt != null) return true;
+    if (t.settledOverride === 'settled' || t.settled === true) return true;
+    if (t.lineage && t.lineage.parentThreadId != null) return true;
+    if (sectionByThreadKey && sectionByThreadKey.size > 0) {
+      const sec = sectionByThreadKey.get(threadKey(t));
+      if (!sec || !ACTIVE_SECTIONS.has(sec)) return true;
+    } else if (t.snoozedUntil != null) {
+      const untilMs = Date.parse(t.snoozedUntil);
+      if (!Number.isNaN(untilMs) && untilMs > Date.now()) return true;
+    }
+    return false;
+  }
+
+  // Exact timestamp of last message sent (by user OR agent), intentionally ignoring live streaming updatedAt churn
+  function getLastMessageMs(t) {
+    if (!t) return 0;
+    let best = 0;
+    const cands = [
+      t.latestUserAuthoredMessageAt,
+      t.latestUserMessageAt,
+      t.latestRun && t.latestRun.requestedAt,
+      t.latestRun && t.latestRun.completedAt
+    ];
+    for (const iso of cands) {
+      if (!iso) continue;
+      const ms = Date.parse(iso);
+      if (Number.isFinite(ms) && ms > best) best = ms;
+    }
+    if (Array.isArray(t.messages) && t.messages.length > 0) {
+      for (let i = t.messages.length - 1; i >= Math.max(0, t.messages.length - 6); i--) {
+        const m = t.messages[i];
+        if (m && (m.role === 'user' || m.role === 'assistant') && m.createdAt) {
+          const ms = Date.parse(m.createdAt);
+          if (Number.isFinite(ms) && ms > best) best = ms;
+        }
+      }
+    }
+    if (best === 0) {
+      const fb = Date.parse(t.createdAt || t.updatedAt || '');
+      if (Number.isFinite(fb)) best = fb;
+    }
+    return best;
+  }
+
+  function formatRelativeShort(ms) {
+    if (!ms || !Number.isFinite(ms)) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) return 'now';
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `${min}m`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h`;
+    const d = Math.floor(hr / 24);
+    return `${d}d`;
+  }
+
+  function isThreadUnread(t, visitedMap, activeThreadKey, sectionByThreadKey) {
+    if (isSettledOrExcluded(t, sectionByThreadKey)) return false;
+    const key = threadKey(t);
+    if (key === activeThreadKey) return false;
+
+    const status = getThreadStatus(t);
+    if (isRunningStatus(status)) return false;
+
+    // 1. Check live completion transition tracker
+    const localDoneMs = localUnreadMap.get(key);
+    const lastVisIso = maxIso(t.lastVisitedAt, visitedMap ? visitedMap[key] : null);
+    const lastVisMs = lastVisIso ? Date.parse(lastVisIso) : NaN;
+    if (localDoneMs != null) {
+      if (!Number.isNaN(lastVisMs) && lastVisMs >= localDoneMs) {
+        localUnreadMap.delete(key);
+        persistLocalUnread();
+      } else {
+        return true;
+      }
+    }
+
+    // 2. Check T3's native latestRun.completedAt > lastVisitedAt (Gj)
+    const run = t.latestRun || null;
+    if (!run || !run.completedAt || run.status === 'interrupted' || run.status === 'cancelled') {
+      return false;
+    }
+    const compMs = Date.parse(run.completedAt);
+    if (Number.isNaN(compMs) || !lastVisIso) return false;
+    return Number.isNaN(lastVisMs) ? true : compMs > lastVisMs;
+  }
+
+  // --- React Fiber Inspection (Duck-Typed & Update-Proof) ---
+  function getFiber(el) {
+    if (!el) return null;
+    const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    return k ? el[k] : null;
+  }
+
+  function isRouterObj(cand) {
+    return !!(cand && typeof cand === 'object' && typeof cand.navigate === 'function' && typeof cand.buildLocation === 'function');
+  }
+
+  function findRouter(sidebarEl) {
+    if (isRouterObj(cachedRouter)) return cachedRouter;
+    let f = getFiber(sidebarEl);
+    for (let i = 0; i < 500 && f; i++) {
+      const props = f.memoizedProps;
+      if (props && typeof props === 'object') {
+        const cand = props.value || props.router;
+        if (isRouterObj(cand)) {
+          cachedRouter = cand;
+          return cand;
+        }
+      }
+      const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
+      if (Array.isArray(mcData)) {
+        for (const chunk of mcData) {
+          if (!Array.isArray(chunk)) continue;
+          for (let j = 0; j < chunk.length; j++) {
+            if (isRouterObj(chunk[j])) {
+              cachedRouter = chunk[j];
+              return chunk[j];
+            }
+          }
+        }
+      }
+      f = f.return;
+    }
+    return null;
+  }
+
+  function parseThreadKeyFromPath(path) {
+    const clean = String(path || '').replace(/^#/, '').split('?')[0].replace(/\/$/, '');
+    const parts = clean.split('/').filter(Boolean);
+    if (parts.length === 2 && parts[0] !== 'settings' && parts[0] !== 'projects' && parts[0] !== 'usage') {
+      try {
+        return `${decodeURIComponent(parts[0])}:${decodeURIComponent(parts[1])}`;
+      } catch {}
+    }
+    return null;
+  }
+
+  function getActiveThreadKeyFromLocation(router, sidebarEl) {
+    let liveKey = null;
+    // 1. From live TanStack router pathname (works for both browser & hash history)
+    if (router && router.state && router.state.location) {
+      liveKey = parseThreadKeyFromPath(router.state.location.pathname);
+    }
+    // 2. From browser location pathname or hash
+    if (!liveKey) liveKey = parseThreadKeyFromPath(window.location.hash);
+    if (!liveKey) liveKey = parseThreadKeyFromPath(window.location.pathname);
+    // 3. From active sidebar row (both fiber and data-sidebar-row attribute)
+    if (!liveKey) {
+      const activeRow = sidebarEl ? sidebarEl.querySelector('[data-sidebar-row][aria-current="page"]') : null;
+      if (activeRow) {
+        let cur = getFiber(activeRow);
+        for (let i = 0; i < 16 && cur; i++) {
+          const p = cur.memoizedProps;
+          if (p && p.thread && p.thread.id && p.thread.environmentId) {
+            liveKey = threadKey(p.thread);
+            break;
+          }
+          cur = cur.return;
+        }
+        if (!liveKey) {
+          const attr = activeRow.getAttribute('data-sidebar-row') || '';
+          if (attr.includes(':') && !attr.startsWith('folder:') && !attr.startsWith('draft:')) {
+            liveKey = attr;
+          }
+        }
+      }
+    }
+    // 4. From active chat column fiber (works even when the thread's folder is collapsed)
+    if (!liveKey) {
+      const chatCol = document.querySelector('[data-chat-column="true"]');
+      if (chatCol) {
+        let cur = getFiber(chatCol);
+        for (let i = 0; i < 24 && cur; i++) {
+          const p = cur.memoizedProps;
+          if (p && typeof p === 'object') {
+            if (p.thread && p.thread.id && p.thread.environmentId) { liveKey = threadKey(p.thread); break; }
+            if (typeof p.threadId === 'string' && typeof p.environmentId === 'string') {
+              liveKey = `${p.environmentId}:${p.threadId}`;
+              break;
+            }
+          }
+          cur = cur.return;
+        }
+      }
+    }
+    // Honor optimistic key briefly right after clicking a Working/Done card until router settles
+    if (optimisticActiveKey) {
+      if (liveKey === optimisticActiveKey || Date.now() >= optimisticActiveUntil) {
+        optimisticActiveKey = null;
+      } else {
+        return optimisticActiveKey;
+      }
+    }
+    return liveKey;
+  }
+
+  function looksLikeThread(obj) {
+    return (
+      obj &&
+      typeof obj === 'object' &&
+      typeof obj.id === 'string' &&
+      typeof obj.environmentId === 'string' &&
+      ('projectId' in obj || 'latestRun' in obj || 'runtime' in obj)
+    );
+  }
+
+  function looksLikeProject(obj) {
+    return (
+      obj &&
+      typeof obj === 'object' &&
+      typeof obj.id === 'string' &&
+      ('title' in obj || 'workspaceRoot' in obj || 'isScratch' in obj)
+    );
+  }
+
+  function looksLikeProjectGroup(obj) {
+    return (
+      obj &&
+      typeof obj === 'object' &&
+      typeof obj.projectKey === 'string' &&
+      Array.isArray(obj.memberProjects)
+    );
+  }
+
+  function looksLikeVisitedMap(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj instanceof Map || obj instanceof Set) return false;
+    const keys = Object.keys(obj);
+    if (keys.length === 0) return false;
+    let hits = 0;
+    for (let i = 0; i < Math.min(keys.length, 5); i++) {
+      const k = keys[i];
+      const v = obj[k];
+      if (k.includes(':') && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) hits++;
+    }
+    return hits > 0;
+  }
+
+  function looksLikeProjectFolderEntry(obj) {
+    return (
+      obj &&
+      typeof obj === 'object' &&
+      looksLikeProjectGroup(obj.group) &&
+      Array.isArray(obj.threads) &&
+      Array.isArray(obj.hiddenThreads)
+    );
+  }
+
+  function extractSidebarData(sidebarEl) {
+    const threadsByKey = new Map();
+    const projectByKey = new Map();
+    const projectGroupByKey = new Map();
+    const folderThreadsByProjKey = new Map();
+    const sectionByThreadKey = new Map();
+    const envLabelById = new Map();
+    const visitedMap = {};
+    let boringEnabledFromFiber = null;
+    const iconSrcByProjKey = new Map();
+
+    function recordFolderThreads(projKey, list) {
+      if (!projKey || !Array.isArray(list)) return;
+      let map = folderThreadsByProjKey.get(projKey);
+      if (!map) {
+        map = new Map();
+        folderThreadsByProjKey.set(projKey, map);
+      }
+      for (const t of list) {
+        if (looksLikeThread(t)) {
+          const k = threadKey(t);
+          map.set(k, t);
+          threadsByKey.set(k, t);
+        }
+      }
+    }
+
+    function inspectCandidateValue(val) {
+      if (!val || typeof val !== 'object') return;
+      if (Array.isArray(val)) {
+        if (val.length === 0) return;
+        const first = val[0];
+        if (looksLikeProjectFolderEntry(first)) {
+          for (const entry of val) {
+            if (!looksLikeProjectFolderEntry(entry)) continue;
+            const g = entry.group;
+            projectGroupByKey.set(g.projectKey, g);
+            for (const mp of g.memberProjects) {
+              if (looksLikeProject(mp) && mp.environmentId) {
+                projectByKey.set(`${mp.environmentId}:${mp.id}`, mp);
+                if (typeof mp.environmentLabel === 'string' && mp.environmentLabel) {
+                  envLabelById.set(mp.environmentId, mp.environmentLabel);
+                }
+              }
+            }
+            recordFolderThreads(g.projectKey, entry.threads);
+            recordFolderThreads(g.projectKey, entry.hiddenThreads);
+          }
+        } else if (looksLikeThread(first)) {
+          for (const t of val) {
+            if (looksLikeThread(t)) threadsByKey.set(threadKey(t), t);
+          }
+        } else if (looksLikeProjectGroup(first)) {
+          for (const g of val) {
+            if (looksLikeProjectGroup(g)) {
+              projectGroupByKey.set(g.projectKey, g);
+              for (const mp of g.memberProjects) {
+                if (looksLikeProject(mp) && mp.environmentId) {
+                  projectByKey.set(`${mp.environmentId}:${mp.id}`, mp);
+                  if (typeof mp.environmentLabel === 'string' && mp.environmentLabel) {
+                    envLabelById.set(mp.environmentId, mp.environmentLabel);
+                  }
+                }
+              }
+            }
+          }
+        } else if (looksLikeProject(first)) {
+          for (const pr of val) {
+            if (looksLikeProject(pr) && pr.environmentId) {
+              projectByKey.set(`${pr.environmentId}:${pr.id}`, pr);
+            }
+          }
+        }
+      } else if (val instanceof Map) {
+        if (val.size === 0) return;
+        const firstEntry = val.entries().next().value;
+        if (!firstEntry) return;
+        const [k, v] = firstEntry;
+        if (typeof k === 'string' && typeof v === 'string' && k.includes(':') && ALL_SECTIONS.has(v)) {
+          // Vse sectionByThreadKey Map (<envId>:<threadId> -> 'pinned'|'active'|'working'|'snoozed'|'settled')
+          let allValid = true;
+          let checked = 0;
+          for (const [, sv] of val.entries()) {
+            if (typeof sv !== 'string' || !ALL_SECTIONS.has(sv)) { allValid = false; break; }
+            if (++checked > 15) break;
+          }
+          if (allValid && val.size >= sectionByThreadKey.size) {
+            sectionByThreadKey.clear();
+            for (const [sk, sv] of val.entries()) sectionByThreadKey.set(sk, sv);
+          }
+        } else if (typeof k === 'string' && looksLikeProject(v)) {
+          for (const [pk, pv] of val.entries()) {
+            if (looksLikeProject(pv)) projectByKey.set(pk, pv);
+          }
+        } else if (typeof k === 'string' && looksLikeThread(v)) {
+          for (const [, tv] of val.entries()) {
+            if (looksLikeThread(tv)) threadsByKey.set(threadKey(tv), tv);
+          }
+        } else if (typeof k === 'string' && typeof v === 'string' && !k.includes(':') && v.length > 0 && v.length < 80) {
+          // Possible environmentLabelById Map
+          let allStr = true;
+          let count = 0;
+          for (const [ek, ev] of val.entries()) {
+            if (typeof ek !== 'string' || typeof ev !== 'string') { allStr = false; break; }
+            if (++count > 20) break;
+          }
+          if (allStr) {
+            for (const [ek, ev] of val.entries()) {
+              if (!envLabelById.has(ek)) envLabelById.set(ek, ev);
+            }
+          }
+        }
+      } else if (looksLikeVisitedMap(val)) {
+        for (const [k, v] of Object.entries(val)) {
+          visitedMap[k] = maxIso(visitedMap[k], v);
+        }
+      }
+    }
+
+    // 1. Walk UP from sidebar content to fce fiber and scan its React hooks + React 19 memoCache
+    const contentEl = sidebarEl.querySelector('[data-sidebar="content"]') || sidebarEl;
+    let f = getFiber(contentEl);
+    for (let depth = 0; depth < 24 && f; depth++) {
+      // React 19 Compiler cache lives on fiber.updateQueue.memoCache.data
+      const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
+      if (Array.isArray(mcData)) {
+        for (const chunk of mcData) {
+          if (!Array.isArray(chunk)) continue;
+          for (let i = 0; i < chunk.length; i++) {
+            const slot = chunk[i];
+            if (slot && typeof slot === 'object') {
+              inspectCandidateValue(slot);
+              if (slot.threads && Array.isArray(slot.threads)) inspectCandidateValue(slot.threads);
+              if (slot.projectFolders && Array.isArray(slot.projectFolders)) inspectCandidateValue(slot.projectFolders);
+              if (slot.sectionByThreadKey instanceof Map) inspectCandidateValue(slot.sectionByThreadKey);
+              if (slot.projectByKey instanceof Map) inspectCandidateValue(slot.projectByKey);
+              if (slot.environmentLabelById instanceof Map) inspectCandidateValue(slot.environmentLabelById);
+              if (slot.projectGroups && Array.isArray(slot.projectGroups)) inspectCandidateValue(slot.projectGroups);
+              if (isRouterObj(slot)) cachedRouter = slot;
+              if (typeof slot.boringSidebarEnabled === 'boolean') {
+                boringEnabledFromFiber = slot.boringSidebarEnabled;
+              }
+            }
+          }
+        }
+      }
+      if (f.memoizedState) {
+        let hook = f.memoizedState;
+        let steps = 0;
+        while (hook && steps++ < 90) {
+          const ms = hook.memoizedState;
+          if (Array.isArray(ms) && ms.length > 80) {
+            for (let i = 0; i < ms.length; i++) {
+              const slot = ms[i];
+              if (slot && typeof slot === 'object') {
+                inspectCandidateValue(slot);
+                if (slot.threads && Array.isArray(slot.threads)) inspectCandidateValue(slot.threads);
+                if (slot.projectByKey instanceof Map) inspectCandidateValue(slot.projectByKey);
+                if (slot.environmentLabelById instanceof Map) inspectCandidateValue(slot.environmentLabelById);
+                if (slot.projectGroups && Array.isArray(slot.projectGroups)) inspectCandidateValue(slot.projectGroups);
+                if (typeof slot.boringSidebarEnabled === 'boolean') {
+                  boringEnabledFromFiber = slot.boringSidebarEnabled;
+                }
+              }
+            }
+          } else if (ms && typeof ms === 'object') {
+            if (typeof ms.current === 'function' && !cachedContextMenuRef) {
+              try {
+                const src = Function.prototype.toString.call(ms.current);
+                if (src.includes('contextMenu.show') && src.includes('snooze:')) {
+                  cachedContextMenuRef = ms;
+                }
+              } catch {}
+            }
+            inspectCandidateValue(ms);
+            if (ms.current && typeof ms.current === 'object') inspectCandidateValue(ms.current);
+            if (ms.threads && Array.isArray(ms.threads)) inspectCandidateValue(ms.threads);
+            if (ms.projectFolders && Array.isArray(ms.projectFolders)) inspectCandidateValue(ms.projectFolders);
+            if (ms.sectionByThreadKey instanceof Map) inspectCandidateValue(ms.sectionByThreadKey);
+            if (ms.projectByKey instanceof Map) inspectCandidateValue(ms.projectByKey);
+            if (ms.environmentLabelById instanceof Map) inspectCandidateValue(ms.environmentLabelById);
+            if (ms.projectGroups && Array.isArray(ms.projectGroups)) inspectCandidateValue(ms.projectGroups);
+            if (typeof ms.boringSidebarEnabled === 'boolean') {
+              boringEnabledFromFiber = ms.boringSidebarEnabled;
+            }
+          }
+          hook = hook.next;
+        }
+      }
+      if (threadsByKey.size > 0 && projectByKey.size > 0 && depth > 3 && Object.keys(visitedMap).length > 0) {
+        break;
+      }
+      f = f.return;
+    }
+
+    function providerFamilyForThread(t) {
+      const ms = (t && t.modelSelection) || {};
+      const s = `${(t && t.runtime && t.runtime.providerInstanceId) || ''} ${ms.instanceId || ''} ${ms.provider || ''} ${ms.model || ''}`.toLowerCase();
+      if (s.includes('antigravity') || s.includes('gemini')) return 'antigravity';
+      if (s.includes('claude')) return 'claude';
+      if (s.includes('codex') || s.includes('openai') || s.includes('gpt')) return 'codex';
+      return '';
+    }
+
+    function cloneProjectIconFrom(el) {
+      if (!el) return '';
+      const mono = el.querySelector('[data-slot="project-monogram"]');
+      if (mono) return mono.outerHTML;
+      const img = el.querySelector('img');
+      if (img && (img.currentSrc || img.src)) return img.outerHTML;
+      const first = el.firstElementChild;
+      if (first && (first.tagName === 'SVG' || first.tagName === 'svg' || first.querySelector('svg, img'))) {
+        if (!first.classList.contains('truncate')) return first.outerHTML;
+      }
+      return '';
+    }
+
+    function captureRowIcons(row, thread) {
+      if (!row || !thread) return;
+      // 1. Environment icon (<span role="img" aria-label="Parker's MacBook Pro"><svg>...</svg></span>)
+      const envRoleEl = row.querySelector('[role="img"][aria-label]');
+      if (envRoleEl) {
+        const svg = envRoleEl.querySelector('svg');
+        if (svg) {
+          envIconHtmlCache.set(thread.environmentId, svg.outerHTML);
+        }
+      }
+      // 2. Real provider icon span rendered by Vie/J_ (trailing inline-flex shrink-0 items-center with svg/img, not role="img" and not inside status-slot)
+      const candidates = row.querySelectorAll('span.relative.isolate, span.inline-flex.shrink-0.items-center');
+      let provSpan = null;
+      for (const sp of candidates) {
+        if (sp.getAttribute('role') === 'img') continue;
+        if (sp.closest('[class*="sidebar-status-slot"]')) continue;
+        if (sp.closest('button')) continue;
+        if (sp.querySelector('[data-slot="project-monogram"]')) continue;
+        if (sp.querySelector('svg, img')) provSpan = sp;
+      }
+      if (provSpan) {
+        const html = provSpan.outerHTML;
+        const tk = threadKey(thread);
+        provIconHtmlByThread.set(tk, html);
+        const inst = (thread.runtime && thread.runtime.providerInstanceId) || (thread.modelSelection && thread.modelSelection.instanceId);
+        if (inst) provIconHtmlByInstance.set(String(inst), html);
+        const fam = providerFamilyForThread(thread);
+        if (fam) provIconHtmlByFamily.set(fam, html);
+      }
+    }
+
+    // 2. Scan mounted project folder headers (Ose) for collapsed hiddenThreads, group info, icons, and visitedMap
+    const folderBtns = sidebarEl.querySelectorAll('button[data-sidebar-row^="folder:"]');
+    for (const btn of folderBtns) {
+      const img = btn.querySelector('img');
+      const imgSrc = img ? (img.currentSrc || img.src || '') : '';
+      const clonedProjIcon = cloneProjectIconFrom(btn);
+      let cur = getFiber(btn);
+      for (let i = 0; i < 16 && cur; i++) {
+        const p = cur.memoizedProps;
+        if (p && p.group && looksLikeProjectGroup(p.group)) {
+          projectGroupByKey.set(p.group.projectKey, p.group);
+          if (imgSrc) iconSrcByProjKey.set(p.group.projectKey, imgSrc);
+          if (clonedProjIcon) projIconHtmlCache.set(p.group.projectKey, clonedProjIcon);
+          for (const mp of p.group.memberProjects) {
+            if (looksLikeProject(mp) && mp.environmentId) {
+              const pk = `${mp.environmentId}:${mp.id}`;
+              projectByKey.set(pk, mp);
+              if (typeof mp.environmentLabel === 'string' && mp.environmentLabel) {
+                envLabelById.set(mp.environmentId, mp.environmentLabel);
+              }
+              if (imgSrc) iconSrcByProjKey.set(pk, imgSrc);
+              if (clonedProjIcon) projIconHtmlCache.set(pk, clonedProjIcon);
+            }
+          }
+          if (Array.isArray(p.hiddenThreads)) {
+            recordFolderThreads(p.group.projectKey, p.hiddenThreads);
+          }
+          // Check Ose's own hooks for threadLastVisitedAtById (ah(kse))
+          let hk = cur.memoizedState;
+          let hs = 0;
+          while (hk && hs++ < 20) {
+            if (looksLikeVisitedMap(hk.memoizedState)) {
+              for (const [k, v] of Object.entries(hk.memoizedState)) {
+                visitedMap[k] = maxIso(visitedMap[k], v);
+              }
+            }
+            hk = hk.next;
+          }
+          break;
+        }
+        cur = cur.return;
+      }
+    }
+
+    // 3. Scan visible thread rows for any extra icons, projects, env labels, or threads
+    const rowEls = sidebarEl.querySelectorAll('[data-sidebar-row]');
+    for (const row of rowEls) {
+      if (row.hasAttribute('aria-expanded')) continue;
+      if ((row.getAttribute('data-sidebar-row') || '').endsWith(':more')) continue;
+      const img = row.querySelector('img');
+      const imgSrc = img ? (img.currentSrc || img.src || '') : '';
+      let cur = getFiber(row);
+      for (let i = 0; i < 18 && cur; i++) {
+        const p = cur.memoizedProps;
+        if (p && typeof p === 'object') {
+          if (looksLikeThread(p.thread)) {
+            threadsByKey.set(threadKey(p.thread), p.thread);
+            if (typeof p.onThreadActivate === 'function') {
+              cachedOnThreadActivate = p.onThreadActivate;
+            }
+            if (typeof p.onContextMenu === 'function') {
+              cachedOnContextMenu = p.onContextMenu;
+            }
+            captureRowIcons(row, p.thread);
+            const navParent = row.getAttribute('data-sidebar-parent') || '';
+            if (navParent.startsWith('folder:')) {
+              recordFolderThreads(navParent.slice(7), [p.thread]);
+            }
+            if (p.environmentLabel && typeof p.environmentLabel === 'string') {
+              envLabelById.set(p.thread.environmentId, p.environmentLabel);
+            }
+          }
+          if (looksLikeProject(p.project) && p.project.environmentId) {
+            const pk = `${p.project.environmentId}:${p.project.id}`;
+            projectByKey.set(pk, p.project);
+            if (imgSrc && !iconSrcByProjKey.has(pk)) iconSrcByProjKey.set(pk, imgSrc);
+            const mono = row.querySelector('[data-slot="project-monogram"]');
+            if (mono && !projIconHtmlCache.has(pk)) projIconHtmlCache.set(pk, mono.outerHTML);
+            else if (img && !projIconHtmlCache.has(pk)) projIconHtmlCache.set(pk, img.outerHTML);
+          }
+          if (p.thread && p.project) break;
+        }
+        cur = cur.return;
+      }
+    }
+
+    return {
+      threads: Array.from(threadsByKey.values()),
+      threadsByKey,
+      projectByKey,
+      projectGroupByKey,
+      folderThreadsByProjKey,
+      sectionByThreadKey,
+      envLabelById,
+      visitedMap,
+      iconSrcByProjKey,
+      isGrouped: folderBtns.length > 0 ? true : (boringEnabledFromFiber !== null ? boringEnabledFromFiber : !!cachedGroupedSetting)
+    };
+  }
+
+  function openNativeThreadContextMenu(thread, e, sidebarEl) {
+    if (!thread || !e) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    const pos = { x: e.clientX, y: e.clientY };
+
+    // Prefer T3's live Ao handler (works for every thread, even inside collapsed folders!)
+    let handler = typeof cachedOnContextMenu === 'function'
+      ? cachedOnContextMenu
+      : (cachedContextMenuRef && typeof cachedContextMenuRef.current === 'function' ? cachedContextMenuRef.current : null);
+
+    // On-demand scan of fce hooks if handler wasn't cached yet
+    if (!handler && sidebarEl) {
+      const contentEl = sidebarEl.querySelector('[data-sidebar="content"]') || sidebarEl;
+      let f = getFiber(contentEl);
+      for (let depth = 0; depth < 24 && f && !handler; depth++) {
+        let hook = f.memoizedState;
+        let steps = 0;
+        while (hook && steps++ < 120) {
+          const ms = hook.memoizedState;
+          if (ms && typeof ms === 'object' && typeof ms.current === 'function') {
+            try {
+              const src = Function.prototype.toString.call(ms.current);
+              if (src.includes('contextMenu.show') && src.includes('snooze:')) {
+                cachedContextMenuRef = ms;
+                handler = ms.current;
+                break;
+              }
+            } catch {}
+          }
+          hook = hook.next;
+        }
+        f = f.return;
+      }
+    }
+
+    if (handler) {
+      try {
+        // 4th arg `true` tells T3 it's from an overlay card (skips multi-select override & inline-row rename)
+        handler(ref, pos, 'mouse', true);
+      } catch (err) {
+        console.error('[t3-sidebar-power] contextMenu error:', err);
+      }
+      setTimeout(() => {
+        lastWorkSignature = '';
+        lastUnreadSignature = '';
+        scheduleSync();
+      }, 180);
+      setTimeout(() => {
+        lastWorkSignature = '';
+        lastUnreadSignature = '';
+        scheduleSync();
+      }, 650);
+      return;
+    }
+
+    // Fallback: forward contextmenu to a mounted native sidebar row if present
+    if (sidebarEl) {
+      const tk = threadKey(thread);
+      const nativeRow = sidebarEl.querySelector(`li[data-thread-item="${CSS.escape(tk)}"] [data-sidebar-row]`);
+      if (nativeRow) {
+        nativeRow.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          button: 2
+        }));
+      }
+    }
+  }
+
+  function navigateToThread(thread, sidebarEl, opts) {
+    if (!thread) return;
+    const preserveScroll = !!(opts && opts.preserveScroll);
+    const viewport = preserveScroll && sidebarEl
+      ? sidebarEl.querySelector('[data-slot="scroll-area-viewport"]')
+      : null;
+    const savedScrollTop = viewport ? viewport.scrollTop : null;
+    const restoreScroll = () => {
+      if (viewport && savedScrollTop !== null && Math.abs(viewport.scrollTop - savedScrollTop) > 2) {
+        viewport.scrollTop = savedScrollTop;
+      }
+    };
+
+    const key = threadKey(thread);
+    optimisticActiveKey = key;
+    optimisticActiveUntil = Date.now() + 900;
+    lastWorkSignature = '';
+    // Clear unread immediately on click
+    if (localUnreadMap.delete(key)) persistLocalUnread();
+    dismissDonePopup(key);
+
+    let navigated = false;
+    if (typeof cachedOnThreadActivate === 'function') {
+      try {
+        cachedOnThreadActivate({ environmentId: thread.environmentId, threadId: thread.id });
+        navigated = true;
+      } catch {}
+    }
+    if (!navigated) {
+      const router = findRouter(sidebarEl);
+      if (router && typeof router.navigate === 'function') {
+        try {
+          router.navigate({
+            to: '/$environmentId/$threadId',
+            params: { environmentId: thread.environmentId, threadId: thread.id }
+          });
+          navigated = true;
+        } catch {}
+      }
+    }
+    if (!navigated) {
+      // Fallback: click visible row if present
+      const rows = sidebarEl ? sidebarEl.querySelectorAll('[data-sidebar-row]') : [];
+      for (const r of rows) {
+        let cur = getFiber(r);
+        for (let i = 0; i < 16 && cur; i++) {
+          const p = cur.memoizedProps;
+          if (p && p.thread && p.thread.id === thread.id && p.thread.environmentId === thread.environmentId) {
+            r.click();
+            navigated = true;
+            break;
+          }
+          cur = cur.return;
+        }
+        if (navigated) break;
+      }
+    }
+    if (!navigated) {
+      // Last-resort Hash / History API navigation
+      try {
+        const url = `/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.id)}`;
+        if (window.location.hash && window.location.hash.startsWith('#/')) {
+          window.location.hash = '#' + url;
+        } else {
+          window.history.pushState({}, '', url);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      } catch {}
+    }
+    if (preserveScroll && viewport) {
+      requestAnimationFrame(() => {
+        restoreScroll();
+        requestAnimationFrame(restoreScroll);
+      });
+      setTimeout(restoreScroll, 60);
+      setTimeout(restoreScroll, 140);
+    }
+    scheduleSync();
+    setTimeout(scheduleSync, 90);
+  }
+
+  // --- 10-Second Full-Card Completion Pop-Up Stack (independent timers, no bar/countdown) ---
+  function addDonePopup(thread, projInfo, envLabel) {
+    const key = threadKey(thread);
+    const existing = donePopups.find((p) => p.key === key);
+    if (existing) {
+      existing.remainingMs = POPUP_TTL_MS;
+      existing.fading = false;
+      return;
+    }
+    donePopups.unshift({
+      key,
+      thread,
+      projInfo,
+      envLabel,
+      remainingMs: POPUP_TTL_MS,
+      paused: false,
+      fading: false
+    });
+    lastDoneKeysSig = '';
+  }
+
+  function dismissDonePopup(key) {
+    const idx = donePopups.findIndex((p) => p.key === key);
+    if (idx !== -1) {
+      donePopups.splice(idx, 1);
+      lastDoneKeysSig = '';
+      scheduleSync();
+    }
+  }
+
+  // Independent per-card 10s timer loop (pauses individually on hover, smooth fade out)
+  let lastPopupTick = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const dt = Math.min(now - lastPopupTick, 500);
+    lastPopupTick = now;
+    if (donePopups.length === 0) return;
+
+    let changed = false;
+    for (let i = donePopups.length - 1; i >= 0; i--) {
+      const item = donePopups[i];
+      if (item.paused) continue;
+      item.remainingMs -= dt;
+      if (item.remainingMs <= 260 && !item.fading) {
+        item.fading = true;
+        const cardEl = document.querySelector(`[data-t3-sg-done-card="${CSS.escape(item.key)}"]`);
+        if (cardEl) cardEl.classList.add('t3-sg-fading');
+      }
+      if (item.remainingMs <= 0) {
+        donePopups.splice(i, 1);
+        changed = true;
+      }
+    }
+    if (changed) {
+      lastDoneKeysSig = '';
+      scheduleSync();
+    }
+  }, 150);
+
+  // --- Helpers for Card Rendering ---
+  function resolveProjectVisual(t, data) {
+    const pk = `${t.environmentId}:${t.projectId}`;
+    const proj = data.projectByKey.get(pk) || null;
+    const isScratch = !proj || proj.isScratch || String(proj.title || '').trim().toLowerCase() === 'no project';
+    const name = isScratch ? 'No project' : String(proj.title || 'Project').trim();
+    const color = isScratch ? null : readProjectColor(proj);
+    const imgSrc = data.iconSrcByProjKey.get(pk) || '';
+    return { pk, proj, isScratch, name, color, imgSrc, badge: isScratch ? '' : monogramForTitle(name) };
+  }
+
+  function formatProviderLabel(t) {
+    const ms = t.modelSelection || {};
+    const inst = String((t.runtime && t.runtime.providerInstanceId) || ms.instanceId || '');
+    const model = String(ms.model || '');
+    if (model) {
+      return model
+        .replace(/^claude-/, 'Claude ')
+        .replace(/^gpt-/, 'GPT-')
+        .replace(/^gemini-/, 'Gemini ')
+        .replace(/(\d)-(\d)/g, '$1.$2')
+        .replace(/-/g, ' ')
+        .replace(/\b([a-z])/g, (m) => m.toUpperCase())
+        .slice(0, 22);
+    }
+    if (inst) return inst.slice(0, 16);
+    return '';
+  }
+
+  function renderProjectIconHtml(pv) {
+    const cached = projIconHtmlCache.get(pv.pk);
+    if (cached) {
+      return `<span class="t3-sg-cloned-proj">${cached}</span>`;
+    }
+    if (pv.isScratch) {
+      return `<span class="t3-sg-ico t3-sg-ico-none" aria-hidden="true"></span>`;
+    }
+    if (pv.imgSrc) {
+      return `<img class="t3-sg-ico-img" src="${escapeHtml(pv.imgSrc)}" alt="" />`;
+    }
+    const bg = pv.color ? pv.color.hex : '#4f5d73';
+    return `<span class="t3-sg-ico" style="background:${escapeHtml(bg)}" aria-hidden="true">${escapeHtml(pv.badge)}</span>`;
+  }
+
+  function isPrimaryLocalEnv(envLabel) {
+    const s = String(envLabel || '').trim();
+    if (!s) return true;
+    return /^local$/i.test(s) || /macbook/i.test(s);
+  }
+
+  function formatRemoteEnvLabel(envLabel) {
+    const s = String(envLabel || '').trim();
+    if (!s) return '';
+    if (/mac\s*mini/i.test(s)) return 'Mac mini';
+    return s.replace(/^[^'’]+['’]s\s+/i, '').trim() || s;
+  }
+
+  function renderCardEnvHtml(envLabel) {
+    if (isPrimaryLocalEnv(envLabel)) {
+      return '<span class="t3-sg-env"></span>';
+    }
+    const shortLabel = formatRemoteEnvLabel(envLabel);
+    return `<span class="t3-sg-env t3-sg-env-remote">${ICONS.macMini}<span>${escapeHtml(shortLabel)}</span></span>`;
+  }
+
+  function styleNativeRowEnv(row, envLabel) {
+    const trimmed = String(envLabel || '').trim();
+    const matched = new Set();
+
+    // 1. Wide form: <span class="flex items-center gap-1.5 ..."><svg/><span class="min-w-0 truncate">{envLabel}</span></span>
+    for (const sp of row.querySelectorAll('span.flex.items-center')) {
+      const txtEl = sp.querySelector(':scope > span.truncate');
+      if (!txtEl) continue;
+      const text = (txtEl.textContent || '').trim();
+      if (!text) continue;
+      const isMatch = (trimmed && text === trimmed) || /macbook|mac\s*mini/i.test(text);
+      if (!isMatch) continue;
+      if (!sp.querySelector(':scope > svg')) continue;
+      matched.add(sp);
+      const label = trimmed || text;
+      if (isPrimaryLocalEnv(label)) {
+        setAttrIfDiff(sp, 'data-t3-sg-env', 'local-hide');
+        setAttrIfDiff(txtEl, 'data-t3-sg-env-short', null);
+      } else {
+        setAttrIfDiff(sp, 'data-t3-sg-env', 'remote');
+        setAttrIfDiff(txtEl, 'data-t3-sg-env-short', formatRemoteEnvLabel(label));
+      }
+    }
+
+    // 2. Compact form: <span role="img" aria-label="{envLabel}"><svg/></span>
+    for (const sp of row.querySelectorAll('span[role="img"][aria-label]')) {
+      const aria = (sp.getAttribute('aria-label') || '').trim();
+      if (!aria) continue;
+      const isMatch = (trimmed && aria === trimmed) || /macbook|mac\s*mini/i.test(aria);
+      if (!isMatch) continue;
+      matched.add(sp);
+      const label = trimmed || aria;
+      if (isPrimaryLocalEnv(label)) {
+        setAttrIfDiff(sp, 'data-t3-sg-env', 'local-hide');
+      } else {
+        setAttrIfDiff(sp, 'data-t3-sg-env', 'remote-compact');
+      }
+    }
+
+    // Clear stale attributes if React recycled a DOM element
+    for (const old of row.querySelectorAll('[data-t3-sg-env]')) {
+      if (!matched.has(old)) {
+        setAttrIfDiff(old, 'data-t3-sg-env', null);
+        const oldShort = old.querySelector('[data-t3-sg-env-short]');
+        if (oldShort) setAttrIfDiff(oldShort, 'data-t3-sg-env-short', null);
+      }
+    }
+  }
+
+  function renderEnvIconHtml(envId) {
+    const cached = envIconHtmlCache.get(envId);
+    if (cached) return `<span class="t3-sg-cloned-env">${cached}</span>`;
+    return ICONS.laptop;
+  }
+
+  function renderProviderIconHtml(t) {
+    const tk = threadKey(t);
+    const byThread = provIconHtmlByThread.get(tk);
+    if (byThread) return `<span class="t3-sg-cloned-prov">${byThread}</span>`;
+    const inst = (t.runtime && t.runtime.providerInstanceId) || (t.modelSelection && t.modelSelection.instanceId);
+    if (inst && provIconHtmlByInstance.has(String(inst))) {
+      return `<span class="t3-sg-cloned-prov">${provIconHtmlByInstance.get(String(inst))}</span>`;
+    }
+    const ms = t.modelSelection || {};
+    const s = `${inst || ''} ${ms.provider || ''} ${ms.model || ''}`.toLowerCase();
+    const fam =
+      s.includes('antigravity') || s.includes('gemini')
+        ? 'antigravity'
+        : s.includes('claude')
+        ? 'claude'
+        : s.includes('codex') || s.includes('openai') || s.includes('gpt')
+        ? 'codex'
+        : '';
+    if (fam && provIconHtmlByFamily.has(fam)) {
+      return `<span class="t3-sg-cloned-prov">${provIconHtmlByFamily.get(fam)}</span>`;
+    }
+    if (fam && FALLBACK_PROVIDER_SVGS[fam]) {
+      return `<span class="t3-sg-cloned-prov">${FALLBACK_PROVIDER_SVGS[fam]}</span>`;
+    }
+    const label = formatProviderLabel(t);
+    return label ? `<span class="t3-sg-prov">${escapeHtml(label)}</span>` : '';
+  }
+
+  function renderStatusChipHtml(status) {
+    if (status === 'approval') {
+      return `<span class="t3-sg-chip t3-sg-chip-warn">Approval</span>`;
+    }
+    if (status === 'input') {
+      return `<span class="t3-sg-chip t3-sg-chip-input">Input</span>`;
+    }
+    if (status === 'request') {
+      return `<span class="t3-sg-chip t3-sg-chip-warn">Request</span>`;
+    }
+    const label = status === 'preparing' ? 'Setting up' : status === 'waiting' ? 'Waiting' : 'Working';
+    return `<span class="t3-sg-chip-work">${ICONS.workingDashed}${label}</span>`;
+  }
+
+  function renderCardStyleAttr(color) {
+    if (!color) return '';
+    return `style="--t3sg-c:${color.hex};--t3sg-rgb:${color.rgb};"`;
+  }
+
+  // --- CSS Injection ---
+  function ensureStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = `
+/* Replace top Projects & New Thread buttons cleanly without mutating React nodes */
+[data-app-sidebar][data-t3-sg-ready="1"] [data-t3-sg-btn-group="1"] > :not([data-t3-sg-pill="1"]) {
+  display: none !important;
+}
+
+/* Fused Top Pill ([ ● Unread | ▤ Group | ● Working ]) */
+[data-t3-sg-pill="1"] {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  margin-left: 2px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar-control-surface, rgba(14, 21, 30, 0.52)) 82%, transparent);
+  border: 1px solid var(--sidebar-border, rgba(148, 178, 212, 0.22));
+  flex-shrink: 0;
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn {
+  height: 22px;
+  padding: 0 6.5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted-foreground, #98adc4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4.5px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn:hover {
+  color: var(--sidebar-foreground, #f2f7fd);
+  background: var(--sidebar-row-hover, rgba(148, 178, 212, 0.12));
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="unread"] {
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.38);
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-unread="1"]:not([data-active="1"]) {
+  color: #86efac;
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="group"] {
+  background: var(--sidebar-row-active, rgba(148, 178, 212, 0.22));
+  color: var(--sidebar-foreground, #f4f8fd);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.t3-sg-morph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+.t3-sg-mico {
+  position: absolute;
+  inset: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1.28, 0.36, 1), opacity 160ms ease;
+}
+[data-kind="group"][data-grouped="1"] .t3-sg-mico-recent {
+  opacity: 0;
+  transform: scale(0.58) rotate(-14deg);
+}
+[data-kind="group"][data-grouped="1"] .t3-sg-mico-folder {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+[data-kind="group"]:not([data-grouped="1"]) .t3-sg-mico-recent {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+[data-kind="group"]:not([data-grouped="1"]) .t3-sg-mico-folder {
+  opacity: 0;
+  transform: scale(0.58) rotate(14deg);
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="working"] {
+  background: rgba(56, 189, 248, 0.24);
+  color: #cceeff;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36);
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-work="1"]:not([data-active="1"]) {
+  color: #bde6ff;
+}
+[data-t3-sg-pill="1"] .t3-sg-pdiv {
+  width: 1px;
+  height: 14px;
+  background: var(--sidebar-border, rgba(148, 178, 212, 0.20));
+  flex-shrink: 0;
+}
+
+.t3-sg-udot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  background: var(--sidebar-muted-foreground, #7a8fa6);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.t3-sg-udot.live {
+  opacity: 1;
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
+}
+
+.t3-sg-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  background: var(--sidebar-muted-foreground, #7a8fa6);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.t3-sg-dot.live {
+  opacity: 1;
+  background: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
+  animation: t3sgPulse 1.8s ease-in-out infinite;
+}
+@keyframes t3sgPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.84); }
+}
+
+/* Top Pinned Tray (below Search, above scrolling list) */
+[data-t3-sg-tray="1"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 var(--sidebar-content-inset, 8px);
+}
+[data-t3-sg-tray="1"]:empty {
+  display: none;
+}
+
+/* 10-Second Full-Card Completion Pop-ups (no bar, no countdown) */
+[data-t3-sg-done-stack="1"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+.t3-sg-done-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.46);
+  background: color-mix(in srgb, #34d399 12%, var(--sidebar-row-active, #202d3b));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: var(--sidebar-foreground, #f3f7fc);
+  text-align: left;
+  cursor: pointer;
+  animation: t3sgPopIn 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: opacity 240ms ease, transform 220ms ease, background-color 140ms ease;
+}
+.t3-sg-done-card[data-colored="1"] {
+  border-color: rgba(var(--t3sg-rgb), 0.56);
+  background: color-mix(in srgb, var(--t3sg-c) 15%, var(--sidebar-row-active, #202d3b));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(var(--t3sg-rgb), 0.24);
+}
+.t3-sg-done-card:hover {
+  filter: brightness(1.06);
+}
+.t3-sg-done-card.t3-sg-fading {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+}
+@keyframes t3sgPopIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.t3-sg-done-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-muted-foreground, #98adc4);
+  opacity: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.t3-sg-done-card:hover .t3-sg-done-dismiss,
+.t3-sg-done-dismiss:focus-visible {
+  opacity: 1;
+}
+.t3-sg-done-dismiss:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Collapsible Working section — scrolls naturally at top of sidebar list, full card width (zero horizontal shrink!) */
+[data-t3-sg-work-host="1"] {
+  order: -1;
+  width: 100%;
+  padding: 0 2px;
+}
+[data-t3-sg-work-host="1"]:empty {
+  display: none;
+}
+
+/* Unread-Only Filter View (replaces normal list cleanly when toggled ON, includes collapsed folders) */
+[data-app-sidebar][data-t3-sg-unread-only="1"] [data-sidebar="content"] > :not([data-t3-sg-unread-host="1"]) {
+  display: none !important;
+}
+[data-t3-sg-unread-host="1"] {
+  order: -2;
+  width: 100%;
+  padding: 0 2px;
+}
+[data-t3-sg-unread-host="1"]:empty {
+  display: none;
+}
+[data-t3-sg-unread-drawer="1"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px max(0px, calc(var(--sidebar-content-inset, 8px) - 3px));
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: rgba(52, 211, 153, 0.055);
+  border: 1px solid rgba(52, 211, 153, 0.22);
+}
+.t3-sg-unread-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #86efac;
+}
+.t3-sg-unread-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: #86c9a8;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.t3-sg-unread-hide svg {
+  width: 10px;
+  height: 10px;
+}
+.t3-sg-unread-hide:hover {
+  background: rgba(52, 211, 153, 0.16);
+  color: #d1fae5;
+}
+.t3-sg-chip-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #6ee7b7;
+  flex-shrink: 0;
+}
+.t3-sg-time {
+  font-size: 11px;
+  color: var(--sidebar-muted-foreground, #7f94ab);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+[data-t3-sg-work-drawer="1"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px max(0px, calc(var(--sidebar-content-inset, 8px) - 3px));
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.055);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+.t3-sg-work-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 10px 3px;
+}
+.t3-sg-work-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #9ad8fb;
+}
+.t3-sg-work-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: #8fb4cf;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.t3-sg-work-hide svg {
+  width: 10px;
+  height: 10px;
+}
+.t3-sg-work-hide:hover {
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f4ff;
+}
+.t3-sg-work-empty {
+  padding: 8px 6px;
+  font-size: 12px;
+  color: var(--sidebar-muted-foreground, #8b9eb4);
+  text-align: center;
+}
+
+/* Full T3 Card shared typography inside Working Drawer & Done Pop-ups */
+.t3-sg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-foreground, #f3f7fc);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 140ms ease, background-color 140ms ease;
+}
+.t3-sg-card:hover {
+  background: var(--sidebar-row-hover, rgba(148, 178, 212, 0.08));
+}
+.t3-sg-card[data-colored="1"]:hover {
+  box-shadow: inset 0 0 0 1px rgba(var(--t3sg-rgb), 0.42);
+  background: color-mix(in srgb, var(--t3sg-c) 8%, transparent);
+}
+.t3-sg-card[data-active="1"][data-colored="1"] {
+  box-shadow: inset 0 0 0 1px rgba(var(--t3sg-rgb), 0.62), inset 0 1px 0 rgba(var(--t3sg-rgb), 0.28);
+  background: color-mix(in srgb, var(--t3sg-c) 10%, var(--sidebar-row-active, #1c2634));
+}
+.t3-sg-card[data-active="1"]:not([data-colored="1"]) {
+  background: var(--sidebar-row-active, rgba(148, 178, 212, 0.14));
+}
+
+.t3-sg-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.t3-sg-proj {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--sidebar-muted-foreground, #8b9eb4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3-sg-title {
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--sidebar-foreground, #f3f7fc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3-sg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--sidebar-muted-foreground, #768ba3);
+}
+.t3-sg-env {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3-sg-env-remote {
+  color: #dce8f5;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.t3-sg-env-remote svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: #dce8f5;
+}
+/* Native sidebar environment tags: hide primary MacBook Pro completely; Option D monochrome Mac mini tag for remote */
+[data-t3-sg-env="local-hide"] {
+  display: none !important;
+}
+[data-t3-sg-env="remote"] {
+  color: #dce8f5 !important;
+  font-weight: 600 !important;
+  gap: 5px !important;
+}
+[data-t3-sg-env="remote"] > svg,
+[data-t3-sg-env="remote-compact"] > svg {
+  display: none !important;
+}
+[data-t3-sg-env="remote"]::before,
+[data-t3-sg-env="remote-compact"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  background-color: #dce8f5;
+  -webkit-mask-image: ${MAC_MINI_MASK_URI};
+  mask-image: ${MAC_MINI_MASK_URI};
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+[data-t3-sg-env="remote"] > [data-t3-sg-env-short] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+[data-t3-sg-env="remote"] > [data-t3-sg-env-short]::before {
+  content: attr(data-t3-sg-env-short);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: -0.005em;
+  color: #dce8f5;
+}
+.t3-sg-prov {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--sidebar-muted-foreground, #8fa3b8);
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.t3-sg-ico, .t3-sg-ico-img {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.t3-sg-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+.t3-sg-ico-none {
+  background: transparent;
+  border: 1.25px dashed rgba(148, 178, 212, 0.45);
+}
+.t3-sg-ico-img {
+  object-fit: cover;
+}
+.t3-sg-done-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #6ee7b7;
+  flex-shrink: 0;
+}
+.t3-sg-tap-hint {
+  font-size: 11px;
+  color: #8ee7c4;
+  flex-shrink: 0;
+}
+
+.t3-sg-cloned-proj,
+.t3-sg-cloned-env,
+.t3-sg-cloned-prov {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.t3-sg-cloned-proj > * {
+  width: 16px;
+  height: 16px;
+}
+.t3-sg-cloned-env > svg {
+  width: 14px;
+  height: 14px;
+}
+.t3-sg-spin-dashed {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  animation: t3sgSpin 2.6s linear infinite;
+}
+@keyframes t3sgSpin { to { transform: rotate(360deg); } }
+
+.t3-sg-chip-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--info-foreground, #60a5fa);
+  flex-shrink: 0;
+}
+.t3-sg-chip {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.t3-sg-chip-warn {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+}
+.t3-sg-chip-input {
+  background: rgba(129, 140, 248, 0.22);
+  color: #c7d2fe;
+}
+
+/* Native Project Group Folder Unread Badge (1 = glowing dot, 2+ = count pill) */
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread] > :first-child {
+  order: 1;
+}
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread] > span.truncate {
+  order: 2;
+  flex: 0 1 auto !important;
+}
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread] > :not(:first-child):not(span.truncate) {
+  order: 4;
+}
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread] > span.rounded-full.bg-success {
+  display: none !important;
+}
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread]::after {
+  content: "";
+  order: 3;
+  margin-right: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.26);
+  flex-shrink: 0;
+}
+button[data-sidebar-row^="folder:"][data-t3-sg-folder-unread-multi="1"]::after {
+  content: attr(data-t3-sg-folder-unread);
+  width: auto;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #062a1d;
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.22);
+}
+
+/* Same-project Thread Groups nested cleanly inside their Project Folder (pure CSS order, zero React DOM moves) */
+li[data-t3-sg-nested-hidden="1"],
+li[data-t3-sg-recent-work-hidden="1"] {
+  display: none !important;
+}
+li[data-t3-sg-nested-group="1"] {
+  padding-left: 13px !important;
+}
+/* Grouped threads under same project: Bracket 2 design (rounded project-colored [) at Bracket 3 midpoint size, 1 solid even line */
+li[data-t3-sg-grp-pos] {
+  position: relative;
+  overflow: visible !important;
+  padding-left: 13px !important;
+}
+li[data-t3-sg-grp-pos]::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  width: 7px;
+  border-color: color-mix(in srgb, rgb(var(--t3sg-grp-rgb, 148, 178, 212)) 56%, var(--sidebar, #162230));
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+}
+li[data-t3-sg-grp-pos="first"]::before {
+  top: 50%;
+  bottom: -3px;
+  border-left-width: 1.75px;
+  border-top-width: 1.75px;
+  border-top-left-radius: 5px;
+}
+li[data-t3-sg-grp-pos="mid"]::before {
+  top: -3px;
+  bottom: -3px;
+  border-left-width: 1.75px;
+}
+li[data-t3-sg-grp-pos="last"]::before {
+  top: -3px;
+  bottom: 50%;
+  border-left-width: 1.75px;
+  border-bottom-width: 1.75px;
+  border-bottom-left-radius: 5px;
+}
+`;
+    document.head.appendChild(style);
+  }
+
+  function setAttrIfDiff(el, name, val) {
+    if (val === null || val === undefined) {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (el.getAttribute(name) !== String(val)) {
+      el.setAttribute(name, String(val));
+    }
+  }
+
+  // --- Mount Top Pill & Tray ---
+  function ensureMounts(sidebarEl) {
+    const newThreadBtn = sidebarEl.querySelector('button[aria-label="New thread"]');
+    if (!newThreadBtn) return null;
+
+    setAttrIfDiff(sidebarEl, 'data-t3-sg-ready', '1');
+
+    // 1. Top Pill appended inside btnGroup (hides native Projects & New Thread buttons)
+    // Order: [ ▤ Group | ● N Unread | ● N Working ]
+    const btnGroup = newThreadBtn.parentElement;
+    if (btnGroup) setAttrIfDiff(btnGroup, 'data-t3-sg-btn-group', '1');
+    let pill = btnGroup ? btnGroup.querySelector('[data-t3-sg-pill="1"]') : null;
+    if (btnGroup && !pill) {
+      pill = document.createElement('div');
+      pill.setAttribute('data-t3-sg-pill', '1');
+      pill.innerHTML = `
+        <button type="button" class="t3-sg-pbtn" data-kind="group" aria-label="Toggle grouped by project">
+          <span class="t3-sg-morph" aria-hidden="true">${ICONS.recent}${ICONS.folder}</span>
+        </button>
+        <span class="t3-sg-pdiv" aria-hidden="true"></span>
+        <button type="button" class="t3-sg-pbtn" data-kind="unread" aria-label="Show only unread threads">
+          <span class="t3-sg-udot" aria-hidden="true"></span>
+          <span data-t3-sg-unread-count="1">0</span>
+        </button>
+        <span class="t3-sg-pdiv" aria-hidden="true"></span>
+        <button type="button" class="t3-sg-pbtn" data-kind="working" aria-label="Show or hide working threads">
+          <span class="t3-sg-dot" aria-hidden="true"></span>
+          <span data-t3-sg-work-count="1">0</span>
+        </button>
+      `;
+      pill.querySelector('[data-kind="group"]').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wasUnread = unreadFilterOpen;
+        if (wasUnread) setUnreadFilterOpen(false);
+        const cur = e.currentTarget.getAttribute('data-grouped') === '1';
+        toggleNativeGroupedMode(cur);
+      });
+      pill.querySelector('[data-kind="unread"]').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setUnreadFilterOpen(!unreadFilterOpen);
+      });
+      pill.querySelector('[data-kind="working"]').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setWorkingOpen(!workingOpen);
+      });
+      btnGroup.appendChild(pill);
+    }
+
+    // 2. Pinned Done Tray appended inside iS's fixedHeader wrapper (<div class="w-full shrink-0">)
+    const headerGroup = newThreadBtn.closest('[data-sidebar="group"]');
+    const fixedHeaderWrap = headerGroup ? headerGroup.parentElement : null;
+    let tray = fixedHeaderWrap ? fixedHeaderWrap.querySelector(':scope > [data-t3-sg-tray="1"]') : null;
+    if (fixedHeaderWrap && !tray) {
+      tray = document.createElement('div');
+      tray.setAttribute('data-t3-sg-tray', '1');
+      fixedHeaderWrap.appendChild(tray);
+    }
+
+    // 3. Scrolling Working Host + Unread Filter Host appended inside [data-sidebar="content"]
+    const contentEl = sidebarEl.querySelector('[data-sidebar="content"]');
+    let workHost = contentEl ? contentEl.querySelector(':scope > [data-t3-sg-work-host="1"]') : null;
+    if (contentEl && !workHost) {
+      workHost = document.createElement('div');
+      workHost.setAttribute('data-t3-sg-work-host', '1');
+      contentEl.appendChild(workHost);
+    }
+    let unreadHost = contentEl ? contentEl.querySelector(':scope > [data-t3-sg-unread-host="1"]') : null;
+    if (contentEl && !unreadHost) {
+      unreadHost = document.createElement('div');
+      unreadHost.setAttribute('data-t3-sg-unread-host', '1');
+      contentEl.appendChild(unreadHost);
+    }
+
+    return { pill, tray, workHost, unreadHost };
+  }
+
+  function renderTray(tray, workHost, workingThreads, data, activeThreadKey, sidebarEl) {
+    if (tray) {
+      // 1. Render 10-second Completed Pop-Up Stack (pinned below Search)
+      const doneKeysSig = donePopups.map((d) => `${d.key}:${d.fading ? 1 : 0}:${d.envLabel || ''}`).join('|');
+      let doneStack = tray.querySelector('[data-t3-sg-done-stack="1"]');
+      if (donePopups.length === 0) {
+        if (doneStack) doneStack.remove();
+        lastDoneKeysSig = '';
+      } else if (doneKeysSig !== lastDoneKeysSig || !doneStack) {
+        lastDoneKeysSig = doneKeysSig;
+        if (!doneStack) {
+          doneStack = document.createElement('div');
+          doneStack.setAttribute('data-t3-sg-done-stack', '1');
+          tray.prepend(doneStack);
+        }
+        doneStack.innerHTML = donePopups
+          .map((item) => {
+            const pv = item.projInfo;
+            const title = String(item.thread.title || 'Untitled thread');
+            return `
+              <div class="t3-sg-done-card${item.fading ? ' t3-sg-fading' : ''}" role="button" tabindex="0"
+                   data-t3-sg-done-card="${escapeHtml(item.key)}"
+                   data-colored="${pv.color ? '1' : '0'}" ${renderCardStyleAttr(pv.color)}>
+                <div class="t3-sg-top">
+                  ${renderProjectIconHtml(pv)}
+                  <span class="t3-sg-done-kicker">${ICONS.check} Just finished</span>
+                  <span class="t3-sg-proj">· ${escapeHtml(pv.name)}</span>
+                  <button type="button" class="t3-sg-done-dismiss" data-t3-sg-dismiss="${escapeHtml(item.key)}" aria-label="Dismiss">${ICONS.close}</button>
+                </div>
+                <div class="t3-sg-title">${escapeHtml(title)}</div>
+                <div class="t3-sg-meta">
+                  ${renderCardEnvHtml(item.envLabel)}
+                  <span class="t3-sg-tap-hint">Tap to open →</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        for (const card of doneStack.querySelectorAll('[data-t3-sg-done-card]')) {
+          const key = card.getAttribute('data-t3-sg-done-card');
+          card.addEventListener('pointerenter', () => {
+            const it = donePopups.find((p) => p.key === key);
+            if (it) it.paused = true;
+          });
+          card.addEventListener('pointerleave', () => {
+            const it = donePopups.find((p) => p.key === key);
+            if (it) it.paused = false;
+          });
+          card.addEventListener('click', (e) => {
+            const dis = e.target.closest('[data-t3-sg-dismiss]');
+            if (dis) {
+              e.stopPropagation();
+              dismissDonePopup(key);
+              return;
+            }
+            const it = donePopups.find((p) => p.key === key);
+            if (it) navigateToThread(it.thread, sidebarEl);
+          });
+          card.addEventListener('contextmenu', (e) => {
+            const it = donePopups.find((p) => p.key === key);
+            if (it) openNativeThreadContextMenu(it.thread, e, sidebarEl);
+          });
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              const it = donePopups.find((p) => p.key === key);
+              if (it) navigateToThread(it.thread, sidebarEl);
+            }
+          });
+        }
+      }
+    }
+
+    // 2. Render Collapsible Working section inside scrolling [data-sidebar="content"] (NO inner scroll box!)
+    if (!workHost) return;
+    let workDrawer = workHost.querySelector('[data-t3-sg-work-drawer="1"]');
+    if (!workingOpen) {
+      if (workDrawer) workDrawer.remove();
+      lastWorkSignature = '';
+      return;
+    }
+
+    const workSig = workingThreads
+      .map((w) => {
+        const hasEnvIco = envIconHtmlCache.has(w.thread.environmentId) ? 1 : 0;
+        const hasProvIco = provIconHtmlByThread.has(w.key) ? 1 : 0;
+        const hasProjIco = projIconHtmlCache.has(w.projInfo.pk) ? 1 : 0;
+        return `${w.key}:${w.status}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
+      })
+      .join('|');
+    if (workDrawer && workSig === lastWorkSignature) return;
+    lastWorkSignature = workSig;
+
+    if (!workDrawer) {
+      workDrawer = document.createElement('div');
+      workDrawer.setAttribute('data-t3-sg-work-drawer', '1');
+      workHost.appendChild(workDrawer);
+    }
+
+    const cardsHtml =
+      workingThreads.length === 0
+        ? `<div class="t3-sg-work-empty">No threads currently working</div>`
+        : workingThreads
+            .map((w) => {
+              const pv = w.projInfo;
+              const isAct = w.key === activeThreadKey;
+              return `
+                <button type="button" class="t3-sg-card"
+                        data-t3-sg-work-key="${escapeHtml(w.key)}"
+                        data-colored="${pv.color ? '1' : '0'}"
+                        data-active="${isAct ? '1' : '0'}"
+                        ${renderCardStyleAttr(pv.color)}>
+                  <div class="t3-sg-top">
+                    ${renderProjectIconHtml(pv)}
+                    <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
+                    ${renderStatusChipHtml(w.status)}
+                  </div>
+                  <div class="t3-sg-title">${escapeHtml(w.thread.title || 'Untitled thread')}</div>
+                  <div class="t3-sg-meta">
+                    ${renderCardEnvHtml(w.envLabel)}
+                    ${renderProviderIconHtml(w.thread)}
+                  </div>
+                </button>
+              `;
+            })
+            .join('');
+
+    workDrawer.innerHTML = `
+      <div class="t3-sg-work-hdr">
+        <span class="t3-sg-work-title">
+          <span class="t3-sg-dot${workingThreads.length > 0 ? ' live' : ''}"></span>
+          Working · ${workingThreads.length}
+        </span>
+        <button type="button" class="t3-sg-work-hide" data-t3-sg-hide-work="1">Hide ${ICONS.close}</button>
+      </div>
+      ${cardsHtml}
+    `;
+
+    const hideBtn = workDrawer.querySelector('[data-t3-sg-hide-work="1"]');
+    if (hideBtn) {
+      hideBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setWorkingOpen(false);
+      });
+    }
+    for (const btn of workDrawer.querySelectorAll('[data-t3-sg-work-key]')) {
+      const key = btn.getAttribute('data-t3-sg-work-key');
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const found = workingThreads.find((w) => w.key === key);
+        if (found) navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+      });
+      btn.addEventListener('contextmenu', (e) => {
+        const found = workingThreads.find((w) => w.key === key);
+        if (found) openNativeThreadContextMenu(found.thread, e, sidebarEl);
+      });
+    }
+  }
+
+  function renderUnreadView(unreadHost, unreadItems, trueUnreadCount, activeThreadKey, sidebarEl, isSearching) {
+    const showUnreadOnly = unreadFilterOpen && !isSearching;
+    setAttrIfDiff(sidebarEl, 'data-t3-sg-unread-only', showUnreadOnly ? '1' : null);
+    if (!unreadHost) return;
+    let drawer = unreadHost.querySelector('[data-t3-sg-unread-drawer="1"]');
+    if (!showUnreadOnly) {
+      if (drawer) drawer.remove();
+      lastUnreadSignature = '';
+      return;
+    }
+
+    const minuteBucket = Math.floor(Date.now() / 60000);
+    const sig = `${minuteBucket}|${trueUnreadCount}|` + unreadItems
+      .map((u) => {
+        const hasEnvIco = envIconHtmlCache.has(u.thread.environmentId) ? 1 : 0;
+        const hasProvIco = provIconHtmlByThread.has(u.key) ? 1 : 0;
+        const hasProjIco = projIconHtmlCache.has(u.projInfo.pk) ? 1 : 0;
+        return `${u.key}:${u.lastMsgMs}:${u.thread.title || ''}:${u.envLabel || ''}:${u.key === activeThreadKey ? 1 : 0}:${u.isPinnedOpen ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
+      })
+      .join('|');
+    if (drawer && sig === lastUnreadSignature) return;
+    lastUnreadSignature = sig;
+
+    if (!drawer) {
+      drawer = document.createElement('div');
+      drawer.setAttribute('data-t3-sg-unread-drawer', '1');
+      unreadHost.appendChild(drawer);
+    }
+
+    const cardsHtml =
+      unreadItems.length === 0
+        ? `<div class="t3-sg-work-empty">All caught up — no unread threads</div>`
+        : unreadItems
+            .map((u) => {
+              const pv = u.projInfo;
+              const isAct = u.key === activeThreadKey;
+              const rel = formatRelativeShort(u.lastMsgMs);
+              return `
+                <button type="button" class="t3-sg-card"
+                        data-t3-sg-unread-key="${escapeHtml(u.key)}"
+                        data-colored="${pv.color ? '1' : '0'}"
+                        data-active="${isAct ? '1' : '0'}"
+                        ${renderCardStyleAttr(pv.color)}>
+                  <div class="t3-sg-top">
+                    ${renderProjectIconHtml(pv)}
+                    <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
+                    ${u.isPinnedOpen ? '' : `<span class="t3-sg-chip-done">${ICONS.check} Done</span>`}
+                    ${rel ? `<span class="t3-sg-time">${escapeHtml(rel)}</span>` : ''}
+                  </div>
+                  <div class="t3-sg-title">${escapeHtml(u.thread.title || 'Untitled thread')}</div>
+                  <div class="t3-sg-meta">
+                    ${renderCardEnvHtml(u.envLabel)}
+                    ${renderProviderIconHtml(u.thread)}
+                  </div>
+                </button>
+              `;
+            })
+            .join('');
+
+    drawer.innerHTML = `
+      <div class="t3-sg-work-hdr">
+        <span class="t3-sg-unread-title">
+          <span class="t3-sg-udot${trueUnreadCount > 0 ? ' live' : ''}"></span>
+          Unread · ${trueUnreadCount}
+        </span>
+        <button type="button" class="t3-sg-unread-hide" data-t3-sg-hide-unread="1">Show all ${ICONS.close}</button>
+      </div>
+      ${cardsHtml}
+    `;
+
+    const hideBtn = drawer.querySelector('[data-t3-sg-hide-unread="1"]');
+    if (hideBtn) {
+      hideBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setUnreadFilterOpen(false);
+      });
+    }
+    for (const btn of drawer.querySelectorAll('[data-t3-sg-unread-key]')) {
+      const key = btn.getAttribute('data-t3-sg-unread-key');
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const found = unreadItems.find((u) => u.key === key);
+        if (found) {
+          pinnedUnreadKey = found.key;
+          lastUnreadSignature = '';
+          navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+        }
+      });
+      btn.addEventListener('contextmenu', (e) => {
+        const found = unreadItems.find((u) => u.key === key);
+        if (found) openNativeThreadContextMenu(found.thread, e, sidebarEl);
+      });
+    }
+  }
+
+  // --- Main Sync Pass ---
+  function sync() {
+    ensureStyles();
+    pollGroupedSetting();
+
+    const sidebarEl = document.querySelector('[data-app-sidebar]');
+    if (!sidebarEl) return;
+
+    const mounts = ensureMounts(sidebarEl);
+    if (!mounts) return;
+
+    const router = findRouter(sidebarEl);
+    const activeThreadKey = getActiveThreadKeyFromLocation(router, sidebarEl);
+    const data = extractSidebarData(sidebarEl);
+
+    // When entering Project mode (Recent -> Project), collapse all project folders once by default
+    if (prevIsGrouped === false && data.isGrouped === true) {
+      pendingCollapseOnProjectEnter = true;
+    }
+    prevIsGrouped = data.isGrouped;
+    if (pendingCollapseOnProjectEnter && data.isGrouped) {
+      const folderBtnsNow = sidebarEl.querySelectorAll('button[data-sidebar-row^="folder:"]');
+      if (folderBtnsNow.length > 0) {
+        pendingCollapseOnProjectEnter = false;
+        let collapsedAny = false;
+        for (const fBtn of folderBtnsNow) {
+          if (fBtn.getAttribute('aria-expanded') === 'true') {
+            fBtn.click();
+            if (document.activeElement === fBtn) fBtn.blur();
+            collapsedAny = true;
+          }
+        }
+        if (collapsedAny) scheduleSync();
+      }
+    }
+
+    // Clear pinned unread item as soon as user clicks off that thread or closes Unread filter
+    if (!unreadFilterOpen || (pinnedUnreadKey && activeThreadKey !== pinnedUnreadKey)) {
+      pinnedUnreadKey = null;
+    }
+
+    // Clear local unread & dismiss popup immediately if user opened that thread
+    if (activeThreadKey) {
+      if (localUnreadMap.delete(activeThreadKey)) persistLocalUnread();
+      const popIdx = donePopups.findIndex((p) => p.key === activeThreadKey);
+      if (popIdx !== -1) {
+        donePopups.splice(popIdx, 1);
+        lastDoneKeysSig = '';
+      }
+    }
+
+    const canTriggerPopups = seededStatuses && Date.now() - bootTime >= HYDRATION_GRACE_MS;
+    const workingThreads = [];
+    const unreadItems = [];
+    const unreadThreadKeys = new Set();
+
+    for (const t of data.threads) {
+      if (isSettledOrExcluded(t, data.sectionByThreadKey)) continue;
+      const key = threadKey(t);
+      const status = getThreadStatus(t);
+      const prevStatus = prevStatusByKey.get(key);
+
+      // Detect live working -> ready completion transition!
+      if (
+        canTriggerPopups &&
+        prevStatus &&
+        isRunningStatus(prevStatus) &&
+        status === 'ready' &&
+        key !== activeThreadKey
+      ) {
+        const runStatus = t.latestRun && t.latestRun.status;
+        if (runStatus !== 'interrupted' && runStatus !== 'cancelled') {
+          const pv = resolveProjectVisual(t, data);
+          const envLabel = data.envLabelById.get(t.environmentId) || 'Local';
+          localUnreadMap.set(key, Date.now());
+          persistLocalUnread();
+          addDonePopup(t, pv, envLabel);
+        }
+      }
+
+      prevStatusByKey.set(key, status);
+
+      // Track currently working / needs-attention threads (across ALL active projects, even collapsed!)
+      if (isActiveWorkingStatus(status)) {
+        workingThreads.push({
+          key,
+          thread: t,
+          status,
+          lastMsgMs: getLastMessageMs(t),
+          projInfo: resolveProjectVisual(t, data),
+          envLabel: data.envLabelById.get(t.environmentId) || 'Local'
+        });
+      }
+
+      // Track unread active threads (native + live transition)
+      if (isThreadUnread(t, data.visitedMap, activeThreadKey, data.sectionByThreadKey)) {
+        unreadThreadKeys.add(key);
+        unreadItems.push({
+          key,
+          thread: t,
+          lastMsgMs: getLastMessageMs(t),
+          projInfo: resolveProjectVisual(t, data),
+          envLabel: data.envLabelById.get(t.environmentId) || 'Local'
+        });
+      }
+    }
+
+    if (data.threads.length > 0 && !seededStatuses) {
+      seededStatuses = true;
+    }
+
+    // Sort Working & Unread purely by last message sent (user OR agent) descending — zero streaming churn or status-jump shuffling!
+    workingThreads.sort((a, b) => (b.lastMsgMs - a.lastMsgMs) || a.key.localeCompare(b.key));
+    const trueUnreadCount = unreadItems.length;
+    const displayUnreadItems = [...unreadItems];
+    if (unreadFilterOpen && pinnedUnreadKey && !unreadThreadKeys.has(pinnedUnreadKey)) {
+      const pt = data.threadsByKey.get(pinnedUnreadKey);
+      if (pt && !isSettledOrExcluded(pt, data.sectionByThreadKey)) {
+        displayUnreadItems.push({
+          key: pinnedUnreadKey,
+          thread: pt,
+          lastMsgMs: getLastMessageMs(pt),
+          projInfo: resolveProjectVisual(pt, data),
+          envLabel: data.envLabelById.get(pt.environmentId) || 'Local',
+          isPinnedOpen: true
+        });
+      }
+    }
+    displayUnreadItems.sort((a, b) => (b.lastMsgMs - a.lastMsgMs) || a.key.localeCompare(b.key));
+
+    const searchInput = sidebarEl.querySelector('input[type="search"], input[placeholder*="Search" i]');
+    const isSearching = !!(searchInput && String(searchInput.value || '').trim().length > 0);
+
+    // Update top pill button states
+    if (mounts.pill) {
+      const unrBtn = mounts.pill.querySelector('[data-kind="unread"]');
+      const udot = unrBtn ? unrBtn.querySelector('.t3-sg-udot') : null;
+      const ucnt = unrBtn ? unrBtn.querySelector('[data-t3-sg-unread-count="1"]') : null;
+      const grpBtn = mounts.pill.querySelector('[data-kind="group"]');
+      const wrkBtn = mounts.pill.querySelector('[data-kind="working"]');
+      const dot = wrkBtn ? wrkBtn.querySelector('.t3-sg-dot') : null;
+      const cnt = wrkBtn ? wrkBtn.querySelector('[data-t3-sg-work-count="1"]') : null;
+
+      if (unrBtn) {
+        setAttrIfDiff(unrBtn, 'data-active', unreadFilterOpen ? '1' : '0');
+        setAttrIfDiff(unrBtn, 'data-has-unread', trueUnreadCount > 0 ? '1' : '0');
+        unrBtn.title = unreadFilterOpen
+          ? `Exit unread filter (${trueUnreadCount} unread)`
+          : `Show only unread threads (${trueUnreadCount})`;
+      }
+      if (udot) udot.classList.toggle('live', trueUnreadCount > 0);
+      if (ucnt && ucnt.textContent !== String(trueUnreadCount)) {
+        ucnt.textContent = String(trueUnreadCount);
+      }
+
+      if (grpBtn) {
+        setAttrIfDiff(grpBtn, 'data-grouped', data.isGrouped ? '1' : '0');
+        setAttrIfDiff(grpBtn, 'data-active', !unreadFilterOpen && data.isGrouped ? '1' : '0');
+        grpBtn.title = data.isGrouped
+          ? 'Project mode — click for Recent'
+          : 'Recent mode — click for Projects';
+      }
+      if (wrkBtn) {
+        setAttrIfDiff(wrkBtn, 'data-active', !unreadFilterOpen && workingOpen ? '1' : '0');
+        setAttrIfDiff(wrkBtn, 'data-has-work', workingThreads.length > 0 ? '1' : '0');
+        wrkBtn.title = workingOpen
+          ? `Hide Working threads (${workingThreads.length})`
+          : `Show Working threads (${workingThreads.length})`;
+      }
+      if (dot) dot.classList.toggle('live', workingThreads.length > 0);
+      if (cnt && cnt.textContent !== String(workingThreads.length)) {
+        cnt.textContent = String(workingThreads.length);
+      }
+    }
+
+    // Render 10s Completed Pop-Up Stack (pinned), Unread Filter View, + Collapsible Working section
+    renderTray(mounts.tray, mounts.workHost, workingThreads, data, activeThreadKey, sidebarEl);
+    renderUnreadView(mounts.unreadHost, displayUnreadItems, trueUnreadCount, activeThreadKey, sidebarEl, isSearching);
+
+    // Stamp unread indicator + Option D remote Mac mini / hide MacBook Pro tags on individual visible thread rows
+    const rowEls = sidebarEl.querySelectorAll('[data-sidebar-row]');
+    for (const row of rowEls) {
+      if (row.hasAttribute('aria-expanded')) continue;
+      if ((row.getAttribute('data-sidebar-row') || '').endsWith(':more')) continue;
+      let rowThreadKey = null;
+      let rowEnvLabel = '';
+      let cur = getFiber(row);
+      for (let i = 0; i < 18 && cur; i++) {
+        const p = cur.memoizedProps;
+        if (p && looksLikeThread(p.thread)) {
+          rowThreadKey = threadKey(p.thread);
+          if (typeof p.environmentLabel === 'string' && p.environmentLabel) {
+            rowEnvLabel = p.environmentLabel;
+          } else {
+            rowEnvLabel = data.envLabelById.get(p.thread.environmentId) || '';
+          }
+          break;
+        }
+        cur = cur.return;
+      }
+      const isUnread = !!(rowThreadKey && unreadThreadKeys.has(rowThreadKey));
+      setAttrIfDiff(row, 'data-t3-sg-thread-unread', isUnread ? '1' : null);
+      if (rowThreadKey) {
+        styleNativeRowEnv(row, rowEnvLabel);
+      }
+    }
+
+    // Stamp unread indicator + unread count on native T3 Project Group folder headers!
+    const countedUnreadByFolder = new Map();
+    const folderBtns = sidebarEl.querySelectorAll('button[data-sidebar-row^="folder:"]');
+    for (const btn of folderBtns) {
+      const folderRowId = btn.getAttribute('data-sidebar-row') || '';
+      const folderProjKey = folderRowId.startsWith('folder:') ? folderRowId.slice(7) : '';
+      const group = data.projectGroupByKey.get(folderProjKey) || null;
+
+      // Build set of `${envId}:${projectId}` belonging to this folder group
+      const memberKeys = new Set();
+      if (group && Array.isArray(group.memberProjects)) {
+        for (const mp of group.memberProjects) {
+          if (mp && mp.environmentId && mp.id) {
+            memberKeys.add(`${mp.environmentId}:${mp.id}`);
+          }
+        }
+      }
+      if (memberKeys.size === 0 && folderProjKey) {
+        memberKeys.add(folderProjKey);
+      }
+
+      // Count ONLY unread active threads actually belonging to this folder (never settled/snoozed/subagent threads!)
+      const countedKeys = new Set();
+      const folderThreadMap = data.folderThreadsByProjKey.get(folderProjKey);
+      if (folderThreadMap && folderThreadMap.size > 0) {
+        for (const [k, t] of folderThreadMap.entries()) {
+          if (isSettledOrExcluded(t, data.sectionByThreadKey)) continue;
+          if (unreadThreadKeys.has(k)) countedKeys.add(k);
+        }
+      } else {
+        for (const t of data.threads) {
+          if (isSettledOrExcluded(t, data.sectionByThreadKey)) continue;
+          const tProjKey = `${t.environmentId}:${t.projectId}`;
+          if (!memberKeys.has(tProjKey)) continue;
+          const tk = threadKey(t);
+          if (unreadThreadKeys.has(tk)) countedKeys.add(tk);
+        }
+      }
+      countedUnreadByFolder.set(folderProjKey, countedKeys);
+      const unreadCount = countedKeys.size;
+
+      if (unreadCount > 0) {
+        setAttrIfDiff(btn, 'data-t3-sg-folder-unread', String(unreadCount));
+        setAttrIfDiff(btn, 'data-t3-sg-folder-unread-multi', unreadCount > 1 ? '1' : null);
+      } else {
+        setAttrIfDiff(btn, 'data-t3-sg-folder-unread', null);
+        setAttrIfDiff(btn, 'data-t3-sg-folder-unread-multi', null);
+      }
+    }
+
+    // Hide working threads from Recent view (they live in the top Working button); keep them visible inside projects!
+    const workingKeySet = new Set(workingThreads.map((w) => w.key));
+    hideWorkingInRecentView(sidebarEl, data, workingKeySet, isSearching);
+
+    // Sort active threads by last message sent (user OR agent) in BOTH Recent view and Project view,
+    // and keep same-project Thread Groups nested cleanly inside their Project Folder!
+    organizeAndSortSidebarList(sidebarEl, data, unreadThreadKeys, countedUnreadByFolder, isSearching);
+  }
+
+  function hideWorkingInRecentView(sidebarEl, data, workingKeySet, isSearching) {
+    const contentEl = sidebarEl.querySelector('[data-sidebar="content"]');
+    if (!contentEl) return;
+    const shouldHide = !data.isGrouped && !isSearching && workingKeySet.size > 0;
+
+    const lists = contentEl.querySelectorAll('ul[role="presentation"]');
+    for (const ul of lists) {
+      for (const li of Array.from(ul.children)) {
+        if (!shouldHide) {
+          setAttrIfDiff(li, 'data-t3-sg-recent-work-hidden', null);
+          continue;
+        }
+        const tk = li.getAttribute('data-thread-item');
+        if (tk) {
+          setAttrIfDiff(li, 'data-t3-sg-recent-work-hidden', workingKeySet.has(tk) ? '1' : null);
+          continue;
+        }
+        // If a thread-group header in Recent view has every member hidden as working, hide the empty header too
+        let outline = null;
+        let cur = getFiber(li);
+        for (let i = 0; i < 16 && cur; i++) {
+          const p = cur.memoizedProps;
+          if (p && p.outline && p.outline.group && Array.isArray(p.outline.members)) {
+            outline = p.outline;
+            break;
+          }
+          cur = cur.return;
+        }
+        const allMembersWorking = !!(
+          outline &&
+          outline.members.length > 0 &&
+          outline.members.every((m) => workingKeySet.has(threadKey(m)))
+        );
+        setAttrIfDiff(li, 'data-t3-sg-recent-work-hidden', allMembersWorking ? '1' : null);
+      }
+    }
+  }
+
+  function readGroupOutlineFromLi(li) {
+    let cur = getFiber(li);
+    for (let i = 0; i < 16 && cur; i++) {
+      const p = cur.memoizedProps;
+      if (p && p.outline && p.outline.group && Array.isArray(p.outline.members)) {
+        return p.outline;
+      }
+      cur = cur.return;
+    }
+    return null;
+  }
+
+  function organizeAndSortSidebarList(sidebarEl, data, unreadThreadKeys, countedUnreadByFolder, isSearching) {
+    const ul = sidebarEl.querySelector('[data-sidebar="content"] ul[role="presentation"]');
+    if (!ul) return;
+    const children = Array.from(ul.children);
+    const clearLi = (li) => {
+      if (li.style.order) li.style.order = '';
+      if (li.style.getPropertyValue('--t3sg-grp-rgb')) li.style.removeProperty('--t3sg-grp-rgb');
+      setAttrIfDiff(li, 'data-t3-sg-nested-group', null);
+      setAttrIfDiff(li, 'data-t3-sg-nested-hidden', null);
+      setAttrIfDiff(li, 'data-t3-sg-grp-pos', null);
+    };
+
+    if (isSearching) {
+      for (const li of children) clearLi(li);
+      return;
+    }
+
+    // Build lookup of `<li data-thread-item="envId:id">`
+    const liByThreadKey = new Map();
+    for (const li of children) {
+      const tk = li.getAttribute('data-thread-item');
+      if (tk) liByThreadKey.set(tk, li);
+    }
+
+    // --- RECENT VIEW: Sort all Active threads & active Thread Groups by last message sent (user OR agent) ---
+    if (!data.isGrouped) {
+      const orderMap = new Map();
+      const groupedMemberLis = new Set();
+      const activeUnits = []; // { ts, domIdx, lis: [li, ...] }
+      let seenActiveStart = false;
+
+      // Identify active <Sae> thread groups first so their members move together with their group header
+      const activeOutlineByLi = new Map();
+      children.forEach((li, domIdx) => {
+        if (li.hasAttribute('data-thread-item')) return;
+        const outline = readGroupOutlineFromLi(li);
+        if (outline && outline.section === 'active' && outline.members.length > 0) {
+          activeOutlineByLi.set(li, { outline, domIdx });
+          for (const mem of outline.members) {
+            const mLi = liByThreadKey.get(threadKey(mem));
+            if (mLi) groupedMemberLis.add(mLi);
+          }
+        }
+      });
+
+      children.forEach((li, domIdx) => {
+        setAttrIfDiff(li, 'data-t3-sg-nested-group', null);
+        setAttrIfDiff(li, 'data-t3-sg-nested-hidden', null);
+        setAttrIfDiff(li, 'data-t3-sg-grp-pos', null);
+        if (li.style.getPropertyValue('--t3sg-grp-rgb')) li.style.removeProperty('--t3sg-grp-rgb');
+
+        if (groupedMemberLis.has(li)) return;
+
+        const grpEntry = activeOutlineByLi.get(li);
+        if (grpEntry) {
+          seenActiveStart = true;
+          const sortedMembers = [...grpEntry.outline.members].sort(
+            (a, b) => (getLastMessageMs(b) - getLastMessageMs(a)) || threadKey(a).localeCompare(threadKey(b))
+          );
+          let maxTs = 0;
+          const unitLis = [li];
+          for (const mem of sortedMembers) {
+            const ts = getLastMessageMs(mem);
+            if (ts > maxTs) maxTs = ts;
+            const mLi = liByThreadKey.get(threadKey(mem));
+            if (mLi) unitLis.push(mLi);
+          }
+          activeUnits.push({ ts: maxTs, domIdx, lis: unitLis });
+          return;
+        }
+
+        const tk = li.getAttribute('data-thread-item');
+        if (tk) {
+          const t = data.threadsByKey.get(tk);
+          let sec = data.sectionByThreadKey.get(tk);
+          if (!sec) {
+            const rowEl = li.querySelector('[data-sidebar-parent]');
+            const navParent = rowEl ? (rowEl.getAttribute('data-sidebar-parent') || '') : '';
+            if (t && t.pinnedAt != null) sec = 'pinned';
+            else if (navParent === 'shelf:settled' || (t && (t.settledOverride === 'settled' || t.settled === true))) sec = 'settled';
+            else if (navParent === 'shelf:snoozed' || (t && t.snoozedUntil && Date.parse(t.snoozedUntil) > Date.now())) sec = 'snoozed';
+            else sec = 'active';
+          }
+          if (sec === 'pinned') {
+            orderMap.set(li, domIdx);
+            return;
+          }
+          if (sec === 'active' || sec === 'working') {
+            seenActiveStart = true;
+            activeUnits.push({ ts: getLastMessageMs(t), domIdx, lis: [li] });
+            return;
+          }
+          // Snoozed / Settled stay cleanly below Active in exact native order
+          orderMap.set(li, 200000 + domIdx);
+          return;
+        }
+
+        // Non-thread structural rows (Pinned divider before Active -> Band 1; Snoozed/Settled shelf headers -> Band 3)
+        orderMap.set(li, seenActiveStart ? 200000 + domIdx : domIdx);
+      });
+
+      activeUnits.sort((a, b) => (b.ts - a.ts) || (a.domIdx - b.domIdx));
+      let nextOrd = 1000;
+      for (const unit of activeUnits) {
+        for (const uLi of unit.lis) {
+          orderMap.set(uLi, nextOrd++);
+        }
+      }
+
+      for (const li of children) {
+        const nextStr = String(orderMap.get(li) ?? 0);
+        if (li.style.order !== nextStr) li.style.order = nextStr;
+      }
+      return;
+    }
+
+    // --- PROJECT VIEW: Keep same-project Thread Groups nested inside their Project Folder,
+    //     and sort threads inside each open folder (and folders themselves when auto-sorted) by last message sent! ---
+    const folderInfoByProjKey = new Map();
+    const folderInfoByMemberKey = new Map();
+    const foldersList = [];
+
+    children.forEach((li, domIdx) => {
+      if (li.getAttribute('data-testid') === 'sidebar-project-folder') {
+        const btn = li.querySelector('button[data-sidebar-row^="folder:"]');
+        if (!btn) return;
+        const fKey = (btn.getAttribute('data-sidebar-row') || '').slice(7);
+        const collapsed = btn.getAttribute('aria-expanded') === 'false';
+        const group = data.projectGroupByKey.get(fKey) || null;
+        let folderRgb = null;
+        if (group && Array.isArray(group.memberProjects)) {
+          for (const mp of group.memberProjects) {
+            const c = readProjectColor(mp);
+            if (c && c.rgb) { folderRgb = c.rgb; break; }
+          }
+        }
+        const info = {
+          fKey,
+          btn,
+          li,
+          domIdx,
+          collapsed,
+          folderRgb,
+          extraUnread: 0,
+          units: [], // { ts, domIdx, lis: [...], bracketLis: [...] }
+          moreLis: [],
+          maxActiveTs: 0
+        };
+        const fThreads = data.folderThreadsByProjKey.get(fKey);
+        if (fThreads) {
+          for (const t of fThreads.values()) {
+            if (isSettledOrExcluded(t, data.sectionByThreadKey)) continue;
+            const ts = getLastMessageMs(t);
+            if (ts > info.maxActiveTs) info.maxActiveTs = ts;
+          }
+        }
+        folderInfoByProjKey.set(fKey, info);
+        foldersList.push(info);
+        if (group && Array.isArray(group.memberProjects)) {
+          for (const mp of group.memberProjects) {
+            if (mp && mp.environmentId && mp.id) {
+              folderInfoByMemberKey.set(`${mp.environmentId}:${mp.id}`, info);
+            }
+          }
+        }
+        if (fKey) folderInfoByMemberKey.set(fKey, info);
+      }
+    });
+
+    if (foldersList.length === 0) {
+      for (const li of children) clearLi(li);
+      return;
+    }
+
+    const handledLis = new Set();
+    const nestedGroupLis = new Set();
+    const topicStyledLis = new Set();
+
+    // Pass A: Standalone <Sae> thread groups whose members ALL belong to one project folder
+    children.forEach((li, domIdx) => {
+      if (li.getAttribute('data-testid') === 'sidebar-project-folder' || li.hasAttribute('data-thread-item')) return;
+      const outline = readGroupOutlineFromLi(li);
+      if (!outline || outline.section === 'settled' || outline.section === 'snoozed' || outline.section === 'pinned' || outline.members.length === 0) return;
+
+      let targetFolder = null;
+      let allSameFolder = true;
+      for (const mem of outline.members) {
+        const mInfo = folderInfoByMemberKey.get(`${mem.environmentId}:${mem.projectId}`);
+        if (!mInfo) { allSameFolder = false; break; }
+        if (!targetFolder) targetFolder = mInfo;
+        else if (targetFolder !== mInfo) { allSameFolder = false; break; }
+      }
+      if (!allSameFolder || !targetFolder) return;
+
+      const sortedMembers = [...outline.members].sort(
+        (a, b) => (getLastMessageMs(b) - getLastMessageMs(a)) || threadKey(a).localeCompare(threadKey(b))
+      );
+      let maxTs = 0;
+      const memberLis = [];
+      for (const mem of sortedMembers) {
+        const mk = threadKey(mem);
+        const ts = getLastMessageMs(mem);
+        if (ts > maxTs) maxTs = ts;
+        const already = countedUnreadByFolder && countedUnreadByFolder.get(targetFolder.fKey);
+        if (unreadThreadKeys.has(mk) && (!already || !already.has(mk))) {
+          if (already) already.add(mk);
+          targetFolder.extraUnread++;
+        }
+        const mLi = liByThreadKey.get(mk);
+        if (mLi) memberLis.push(mLi);
+      }
+
+      const hideHeaderForBracket = memberLis.length >= 2;
+      const unitLis = [li, ...memberLis];
+      handledLis.add(li);
+      nestedGroupLis.add(li);
+      setAttrIfDiff(li, 'data-t3-sg-nested-group', hideHeaderForBracket ? null : '1');
+      setAttrIfDiff(li, 'data-t3-sg-nested-hidden', targetFolder.collapsed || hideHeaderForBracket ? '1' : null);
+
+      for (const mLi of memberLis) {
+        handledLis.add(mLi);
+        nestedGroupLis.add(mLi);
+        setAttrIfDiff(mLi, 'data-t3-sg-nested-group', hideHeaderForBracket ? null : '1');
+        setAttrIfDiff(mLi, 'data-t3-sg-nested-hidden', targetFolder.collapsed ? '1' : null);
+      }
+      if (maxTs > targetFolder.maxActiveTs) targetFolder.maxActiveTs = maxTs;
+      targetFolder.units.push({
+        ts: maxTs,
+        domIdx,
+        lis: unitLis,
+        bracketLis: hideHeaderForBracket && !targetFolder.collapsed ? memberLis : null
+      });
+    });
+
+    // Pass B: Direct child threads & "Show more" rows inside each open Project Folder (clustering shared thread.group)
+    const topicClustersByFolder = new Map();
+    children.forEach((li, domIdx) => {
+      if (handledLis.has(li) || li.getAttribute('data-testid') === 'sidebar-project-folder') return;
+      const moreRow = li.querySelector('[data-sidebar-row$=":more"]');
+      if (moreRow) {
+        const attr = moreRow.getAttribute('data-sidebar-row') || '';
+        const fKey = attr.startsWith('folder:') ? attr.slice(7, -5) : '';
+        const fInfo = folderInfoByProjKey.get(fKey);
+        if (fInfo) {
+          fInfo.moreLis.push(li);
+          handledLis.add(li);
+          return;
+        }
+      }
+      const tk = li.getAttribute('data-thread-item');
+      if (!tk) return;
+      const row = li.querySelector('[data-sidebar-parent^="folder:"]');
+      if (!row) return;
+      const fKey = (row.getAttribute('data-sidebar-parent') || '').slice(7);
+      const fInfo = folderInfoByProjKey.get(fKey);
+      if (!fInfo) return;
+
+      handledLis.add(li);
+      const t = data.threadsByKey.get(tk);
+      const ts = getLastMessageMs(t);
+      if (ts > fInfo.maxActiveTs) fInfo.maxActiveTs = ts;
+
+      if (t && t.group && t.group.id) {
+        let fMap = topicClustersByFolder.get(fKey);
+        if (!fMap) {
+          fMap = new Map();
+          topicClustersByFolder.set(fKey, fMap);
+        }
+        let cluster = fMap.get(t.group.id);
+        if (!cluster) {
+          cluster = { name: String(t.group.name || 'Grouped threads').trim(), items: [] };
+          fMap.set(t.group.id, cluster);
+        }
+        cluster.items.push({ li, ts, domIdx, key: tk });
+      } else {
+        fInfo.units.push({ ts, domIdx, lis: [li], bracketLis: null });
+      }
+    });
+
+    for (const [fKey, fMap] of topicClustersByFolder.entries()) {
+      const fInfo = folderInfoByProjKey.get(fKey);
+      if (!fInfo) continue;
+      for (const cluster of fMap.values()) {
+        cluster.items.sort((a, b) => (b.ts - a.ts) || (a.domIdx - b.domIdx));
+        const maxTs = cluster.items[0] ? cluster.items[0].ts : 0;
+        const firstDom = cluster.items[0] ? cluster.items[0].domIdx : 0;
+        const cLis = cluster.items.map((x) => x.li);
+        fInfo.units.push({
+          ts: maxTs,
+          domIdx: firstDom,
+          lis: cLis,
+          bracketLis: cLis.length >= 2 ? cLis : null
+        });
+      }
+    }
+
+    // Order folders (by latest active message when auto-sorted, otherwise keep native order)
+    const autoSortFolders = cachedProjectSortOrder !== 'manual' && cachedProjectSortOrder !== 'name';
+    const orderedFolders = [...foldersList];
+    if (autoSortFolders) {
+      orderedFolders.sort((a, b) => (b.maxActiveTs - a.maxActiveTs) || (a.domIdx - b.domIdx));
+    }
+
+    const orderMap = new Map();
+    const firstFolderDomIdx = foldersList[0].domIdx;
+
+    // Assign folder + nested items orders in Band 2 (1000..199999)
+    orderedFolders.forEach((fInfo, fIdx) => {
+      const baseOrd = 1000 + fIdx * 1000;
+      orderMap.set(fInfo.li, baseOrd);
+      fInfo.units.sort((a, b) => (b.ts - a.ts) || (a.domIdx - b.domIdx));
+      let slot = 1;
+      for (const unit of fInfo.units) {
+        unit.lis.forEach((uLi) => {
+          orderMap.set(uLi, baseOrd + slot++);
+        });
+        if (unit.bracketLis && unit.bracketLis.length >= 2) {
+          const lastIdx = unit.bracketLis.length - 1;
+          unit.bracketLis.forEach((bLi, bIdx) => {
+            topicStyledLis.add(bLi);
+            const pos = bIdx === 0 ? 'first' : bIdx === lastIdx ? 'last' : 'mid';
+            setAttrIfDiff(bLi, 'data-t3-sg-grp-pos', pos);
+            if (fInfo.folderRgb) {
+              if (bLi.style.getPropertyValue('--t3sg-grp-rgb') !== fInfo.folderRgb) {
+                bLi.style.setProperty('--t3sg-grp-rgb', fInfo.folderRgb);
+              }
+            } else if (bLi.style.getPropertyValue('--t3sg-grp-rgb')) {
+              bLi.style.removeProperty('--t3sg-grp-rgb');
+            }
+          });
+        }
+      }
+      fInfo.moreLis.forEach((mLi, mIdx) => {
+        orderMap.set(mLi, baseOrd + 980 + mIdx);
+      });
+    });
+
+    // Assign remaining rows (Pinned before folders -> Band 1; cross-project groups & Snoozed/Settled -> Band 3)
+    children.forEach((li, domIdx) => {
+      if (orderMap.has(li)) return;
+      const tk = li.getAttribute('data-thread-item');
+      const sec = tk ? data.sectionByThreadKey.get(tk) : null;
+      if (sec === 'pinned' || domIdx < firstFolderDomIdx) {
+        orderMap.set(li, domIdx);
+      } else {
+        orderMap.set(li, 200000 + domIdx);
+      }
+    });
+
+    for (const li of children) {
+      if (!nestedGroupLis.has(li)) {
+        setAttrIfDiff(li, 'data-t3-sg-nested-group', null);
+        setAttrIfDiff(li, 'data-t3-sg-nested-hidden', null);
+      }
+      if (!topicStyledLis.has(li)) {
+        setAttrIfDiff(li, 'data-t3-sg-grp-pos', null);
+        if (li.style.getPropertyValue('--t3sg-grp-rgb')) li.style.removeProperty('--t3sg-grp-rgb');
+      }
+      const nextOrd = String(orderMap.get(li) ?? 0);
+      if (li.style.order !== nextOrd) li.style.order = nextOrd;
+    }
+
+    // Include any unread threads from nested same-project <Sae> groups in their folder's badge count
+    for (const info of folderInfoByProjKey.values()) {
+      if (info.extraUnread > 0) {
+        const cur = Number(info.btn.getAttribute('data-t3-sg-folder-unread') || '0') || 0;
+        const next = cur + info.extraUnread;
+        setAttrIfDiff(info.btn, 'data-t3-sg-folder-unread', String(next));
+        setAttrIfDiff(info.btn, 'data-t3-sg-folder-unread-multi', next > 1 ? '1' : null);
+      }
+    }
+  }
+
+  let rafPending = false;
+  function scheduleSync() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      try {
+        sync();
+      } catch (err) {
+        console.error('[t3-sidebar-power] sync error:', err);
+      }
+    });
+  }
+
+  function start() {
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', start, { once: true });
+      return;
+    }
+    const observer = new MutationObserver(() => scheduleSync());
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-current', 'aria-expanded', 'aria-busy']
+    });
+    window.addEventListener('popstate', scheduleSync);
+    window.addEventListener('hashchange', scheduleSync);
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target instanceof Element && target.closest('[data-app-sidebar] [data-sidebar-row]')) {
+        optimisticActiveKey = null;
+        scheduleSync();
+        setTimeout(scheduleSync, 80);
+      }
+    }, true);
+    window.addEventListener('storage', (e) => {
+      if (!e.key || e.key === CLIENT_SETTINGS_KEY) {
+        cachedGroupedSetting = null;
+        scheduleSync();
+      }
+    });
+    // Light periodic check catches live React state transitions even when DOM nodes don't mutate (e.g., inside collapsed folders!)
+    setInterval(scheduleSync, 1500);
+    scheduleSync();
+  }
+
+  start();
+})();

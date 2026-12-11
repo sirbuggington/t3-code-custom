@@ -1,0 +1,10 @@
+# Runtime logs and locks
+sync.log
+.sync.lock/
+
+# OS & editor junk
+.DS_Store
+*.bak
+*.swp
+__pycache__/
+*.pyc

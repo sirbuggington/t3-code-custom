@@ -1,0 +1,328 @@
+:root {
+  --mp-card-bg: color-mix(in oklch, var(--popover) 96%, var(--background));
+  --mp-card-border: color-mix(in oklch, var(--border) 75%, transparent);
+  --mp-row-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --mp-kbd-bg: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --mp-kbd-border: color-mix(in oklch, var(--border) 60%, transparent);
+  --mp-tray-bg: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --mp-tray-border: color-mix(in oklch, var(--border) 55%, transparent);
+  --mp-pill-active-bg: #ffffff;
+  --mp-pill-active-fg: var(--foreground);
+  --mp-pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --mp-drop-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+}
+.dark {
+  --mp-card-bg: color-mix(in oklch, var(--app-theme-surface-raised, var(--popover)) 82%, var(--background));
+  --mp-card-border: color-mix(in oklch, var(--border) 62%, transparent);
+  --mp-row-hover: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --mp-kbd-bg: color-mix(in oklch, var(--background) 42%, transparent);
+  --mp-kbd-border: color-mix(in oklch, var(--border) 48%, transparent);
+  --mp-tray-bg: color-mix(in oklch, var(--background) 46%, transparent);
+  --mp-tray-border: color-mix(in oklch, var(--border) 45%, transparent);
+  --mp-pill-active-bg: color-mix(in oklch, var(--accent) 85%, white 10%);
+  --mp-pill-active-fg: var(--foreground);
+  --mp-pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --mp-drop-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Transparent popover shell for two stacked floating cards */
+[data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort]) {
+  width: 360px !important;
+  max-width: calc(100vw - 1.5rem) !important;
+  height: auto !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  border-width: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+[data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort])::before {
+  display: none !important;
+}
+[data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort]) [data-slot="popover-viewport"] {
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+[data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort]) [data-slot="popover-viewport"] > [data-current],
+[data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort]) [data-slot="popover-viewport"] > [data-previous] {
+  width: 100% !important;
+  height: auto !important;
+}
+
+/* Outer flex-col wrapper ($e) */
+div:has(> div > [data-model-picker-content]):has(> div > [data-model-picker-effort]) {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  filter: drop-shadow(var(--mp-drop-shadow)) !important;
+}
+
+/* Stack model picker card above effort card */
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  gap: 8px !important;
+}
+
+/* Card 1: Native vertical provider rail on left + models list */
+div:has(> [data-model-picker-effort]) > [data-model-picker-content] {
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: min(304px, calc(var(--available-height, 600px) - 130px)) !important;
+  min-height: 220px !important;
+  max-height: 324px !important;
+  background: var(--mp-card-bg) !important;
+  border: 1px solid var(--mp-card-border) !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+}
+[data-model-picker-content] [data-slot="combobox-item"] {
+  min-height: 33px !important;
+  border-radius: 8px !important;
+}
+[data-model-picker-content] [data-slot="combobox-item"][data-selected] {
+  background: transparent !important;
+}
+[data-model-picker-content] [data-slot="combobox-item"]:hover,
+[data-model-picker-content] [data-slot="combobox-item"][data-highlighted] {
+  background: var(--mp-row-hover) !important;
+}
+[data-model-picker-content] [data-slot="combobox-item"][data-selected] [data-slot="combobox-item-content"] > div > div + svg {
+  margin-inline-start: auto !important;
+  opacity: 0.72 !important;
+}
+[data-model-picker-content] [data-slot="kbd"] {
+  height: 21px !important;
+  min-width: 23px !important;
+  padding: 0 5px !important;
+  border-radius: 6px !important;
+  background: var(--mp-kbd-bg) !important;
+  border: 1px solid var(--mp-kbd-border) !important;
+  font-size: 11px !important;
+}
+
+/* Card 2 top: Direct Labeled Effort Pills (Option 4) */
+div:has(> [data-model-picker-content]) > [data-model-picker-effort] {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  background: var(--mp-card-bg) !important;
+  border: 1px solid var(--mp-card-border) !important;
+  border-bottom: none !important;
+  border-radius: 14px 14px 0 0 !important;
+  overflow: visible !important;
+}
+div:has(> [data-model-picker-content]) > [data-model-picker-effort]:has([data-effort-row][data-effort-level]) > div:first-child {
+  display: none !important;
+}
+div:has(> [data-model-picker-content]) > [data-model-picker-effort]:has([data-effort-row][data-effort-level]) > div:nth-child(2) {
+  padding: 9px 10px 5px !important;
+  overflow: visible !important;
+  gap: 6px !important;
+}
+
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 2px !important;
+  height: 30px !important;
+  width: 100% !important;
+  padding: 2px !important;
+  border-radius: 9px !important;
+  background: var(--mp-tray-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--mp-tray-border) !important;
+}
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) > [data-effort-row][data-effort-level] {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: auto !important;
+  height: 26px !important;
+  padding: 0 5px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: transparent !important;
+  color: var(--muted-foreground) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  transition: background-color 110ms ease, color 110ms ease, box-shadow 110ms ease !important;
+}
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) > [data-effort-row][data-effort-level]:not([aria-checked="true"]):hover {
+  background: var(--mp-row-hover) !important;
+  color: var(--foreground) !important;
+}
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) > [data-effort-row][data-effort-level][aria-checked="true"] {
+  background: var(--mp-pill-active-bg) !important;
+  color: var(--mp-pill-active-fg) !important;
+  box-shadow: var(--mp-pill-active-shadow) !important;
+}
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) > [data-effort-row][data-effort-level] > *:not(:first-child) {
+  display: none !important;
+}
+[data-model-picker-effort] [role="radiogroup"]:has(> [data-effort-row][data-effort-level]) > [data-effort-row][data-effort-level] > span:first-child {
+  display: block !important;
+  text-align: center !important;
+  width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+/* Card 2 bottom: compact footer row with single on/off toggles for Fast and Ultracode */
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div {
+  position: relative !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  background: var(--mp-card-bg) !important;
+  border: 1px solid var(--mp-card-border) !important;
+  border-top: none !important;
+  border-radius: 0 0 14px 14px !important;
+  padding: 3px 10px 8px !important;
+}
+
+/* Ultracode on/off toggle button */
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div:has(> button[aria-pressed]) {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div:has(> button[aria-pressed]) > button {
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  gap: 5px !important;
+  color: var(--muted-foreground) !important;
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px transparent !important;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div:has(> button[aria-pressed]) > button:hover {
+  background: var(--mp-row-hover) !important;
+  color: var(--foreground) !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div:has(> button[aria-pressed]) > button[aria-pressed="true"] {
+  background: var(--mp-pill-active-bg) !important;
+  color: var(--mp-pill-active-fg) !important;
+  box-shadow: var(--mp-pill-active-shadow) !important;
+}
+
+/* Fast / Priority 2-option radiogroup -> single clickable Fast on/off toggle */
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:first-of-type {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  border-radius: 7px !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:first-of-type[aria-checked="true"] {
+  pointer-events: none !important;
+  z-index: 1 !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:first-of-type[aria-checked="false"] {
+  pointer-events: auto !important;
+  z-index: 3 !important;
+  cursor: pointer !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:last-of-type {
+  position: relative !important;
+  z-index: 2 !important;
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  gap: 5px !important;
+  color: var(--muted-foreground) !important;
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px transparent !important;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:last-of-type[aria-checked="false"] {
+  pointer-events: auto !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:last-of-type[aria-checked="true"] {
+  pointer-events: none !important;
+  background: color-mix(in oklch, #f59e0b 18%, var(--mp-tray-bg)) !important;
+  color: var(--foreground) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, #f59e0b 40%, transparent) !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))):hover > button[role="radio"]:last-of-type[aria-checked="false"] {
+  background: var(--mp-row-hover) !important;
+  color: var(--foreground) !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))):hover > button[role="radio"]:last-of-type[aria-checked="true"] {
+  background: color-mix(in oklch, #f59e0b 26%, var(--mp-tray-bg)) !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:last-of-type svg {
+  width: 12px !important;
+  height: 12px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.9 !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:not(:has(> button[role="radio"]:nth-of-type(3))) > button[role="radio"]:last-of-type[aria-checked="true"] svg {
+  fill: currentColor !important;
+  color: #f59e0b !important;
+}
+
+/* Fallback if a provider exposes 3 speed options (Standard / Fast / Ultrafast) */
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:has(> button[role="radio"]:nth-of-type(3)) {
+  background: var(--mp-tray-bg) !important;
+  border-radius: 7px !important;
+  padding: 2px !important;
+}
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div > div[role="radiogroup"]:has(> button[role="radio"]:nth-of-type(3)) > button[role="radio"] {
+  height: 21px !important;
+  padding: 0 7px !important;
+  border-radius: 5px !important;
+  font-size: 11.5px !important;
+}
+
+div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div [data-composer-permissions-trigger] {
+  height: 24px !important;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+}
+
+/* Hide Cyber Access and its divider when it is the only extra option. */
+[data-model-picker-effort] [data-effort-row][aria-label^="Cyber Access:" i],
+[data-model-picker-effort] div:has(> [data-effort-row][aria-label^="Cyber Access:" i]):not(:has([data-effort-row]:not([aria-label^="Cyber Access:" i]))) {
+  display: none !important;
+}
