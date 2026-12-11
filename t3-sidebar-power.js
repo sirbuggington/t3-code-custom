@@ -3391,9 +3391,9 @@ html:not(.dark) #t3-sg-reply-peek {
       workCloseTimer = null;
     }
 
-    // Keep hover-peek reply data fresh for Working cards even when card list signature didn't change
+    // Keep hover-peek metadata fresh for Working cards even when card list signature didn't change
     for (const w of workingThreads) {
-      updatePeekEntry(w);
+      updatePeekCardMeta(w, w.key === activeThreadKey);
     }
 
     const workSig = workingThreads
@@ -3539,11 +3539,18 @@ html:not(.dark) #t3-sg-reply-peek {
     }
   }
 
-  // --- Hover Reply Peek (Option A, 1s hover delay on Unread / Unreplied / Working cards) ---
+  // --- Hover Reply Peek (Option A, 1s hover delay on Unread / Unreplied / Working cards, 20ms dismiss on move) ---
+  const PEEK_PREFETCH_DELAY_MS = 300;
   const PEEK_HOVER_DELAY_MS = 1000;
-  const latestPeekData = new Map();
+  const PEEK_FAIL_COOLDOWN_MS = 30000;
+  const peekCardMeta = new Map();
+  const transcriptCache = new Map();
+  const transcriptInFlight = new Map();
+  let cachedLoadThreadTranscript = null;
+  let peekPrefetchTimer = null;
   let peekTimer = null;
   let peekHoverKey = null;
+  let peekDwellReadyKey = null;
   let peekOpenKey = null;
   let peekEl = null;
   let lastPointerX = 0;
@@ -3578,9 +3585,64 @@ html:not(.dark) #t3-sg-reply-peek {
     return s;
   }
 
-  function extractLatestReplyInfo(thread) {
+  function findLoadThreadTranscript() {
+    if (typeof cachedLoadThreadTranscript === 'function') return cachedLoadThreadTranscript;
+    const probes = [
+      document.querySelector('[data-chat-composer-form="true"]'),
+      document.querySelector('[data-testid="composer-editor"]'),
+      document.querySelector('[data-chat-column="true"]')
+    ].filter(Boolean);
+
+    const inspectSlot = (val) => {
+      if (!val || typeof val !== 'object') return null;
+      if (typeof val.loadThreadTranscript === 'function') return val.loadThreadTranscript;
+      return null;
+    };
+
+    for (const node of probes) {
+      let f = getFiber(node);
+      for (let depth = 0; depth < 32 && f; depth++) {
+        const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
+        if (Array.isArray(mcData)) {
+          for (const chunk of mcData) {
+            if (!Array.isArray(chunk)) continue;
+            for (let i = 0; i < chunk.length; i++) {
+              const hit = inspectSlot(chunk[i]);
+              if (hit) {
+                cachedLoadThreadTranscript = hit;
+                return hit;
+              }
+            }
+          }
+        }
+        let hook = f.memoizedState;
+        let steps = 0;
+        while (hook && steps++ < 110) {
+          const ms = hook.memoizedState;
+          const hit = inspectSlot(ms);
+          if (hit) {
+            cachedLoadThreadTranscript = hit;
+            return hit;
+          }
+          if (Array.isArray(ms)) {
+            for (let i = 0; i < ms.length; i++) {
+              const h2 = inspectSlot(ms[i]);
+              if (h2) {
+                cachedLoadThreadTranscript = h2;
+                return h2;
+              }
+            }
+          }
+          hook = hook.next;
+        }
+        f = f.return;
+      }
+    }
+    return null;
+  }
+
+  function extractInlineReplyFromThreadObj(thread) {
     if (!thread || typeof thread !== 'object') return null;
-    // Sidebar thread objects produced by wCt() keep latestVisibleMessage on thread.source
     const lvm =
       thread.latestVisibleMessage ||
       (thread.source && thread.source.latestVisibleMessage) ||
@@ -3596,44 +3658,217 @@ html:not(.dark) #t3-sg-reply-peek {
         };
       }
     }
-    const msgs = Array.isArray(thread.messages)
-      ? thread.messages
-      : thread.source && Array.isArray(thread.source.messages)
-      ? thread.source.messages
-      : null;
-    if (msgs && msgs.length > 0) {
-      for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 8); i--) {
-        const m = msgs[i];
-        if (!m || (m.role !== 'assistant' && m.role !== 'user')) continue;
-        const txt = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
-        const body = cleanMarkdownForPeek(txt);
+    return null;
+  }
+
+  function extractReplyFromActiveDom() {
+    const rows = document.querySelectorAll('[data-message-role="assistant"] .chat-markdown');
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const el = rows[i];
+      if (!el || !el.isConnected) continue;
+      // Clone & strip any injected quote copy headers so only real reply text is read
+      const clone = el.cloneNode(true);
+      for (const ui of clone.querySelectorAll('[data-t3-bq-ui], [data-thread-find-ignore], button')) {
+        ui.remove();
+      }
+      const body = cleanMarkdownForPeek(clone.textContent || '');
+      if (body) return { role: 'assistant', body, updatedMs: 0 };
+    }
+    return null;
+  }
+
+  function parseAnyTs(v) {
+    if (v == null) return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    if (v instanceof Date) return Number.isFinite(v.getTime()) ? v.getTime() : 0;
+    if (typeof v === 'object' && typeof v.epochMillis === 'number') return v.epochMillis;
+    const ms = Date.parse(String(v));
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function extractReplyFromPayload(payload) {
+    if (!payload || typeof payload !== 'object') return null;
+    const items =
+      (Array.isArray(payload.items) && payload.items) ||
+      (payload.projection && Array.isArray(payload.projection.visibleTurnItems) && payload.projection.visibleTurnItems) ||
+      null;
+    const messages =
+      (payload.projection && Array.isArray(payload.projection.messages) && payload.projection.messages) ||
+      (Array.isArray(payload.messages) && payload.messages) ||
+      null;
+
+    // 1. Prefer the latest non-empty assistant_message in items
+    if (items && items.length > 0) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const entry = items[i];
+        const it = entry && entry.item ? entry.item : entry;
+        if (!it || it.type !== 'assistant_message') continue;
+        if (typeof it.text !== 'string' || !it.text.trim()) continue;
+        const body = cleanMarkdownForPeek(it.text);
         if (body) {
-          const ts = m.updatedAt || m.createdAt ? Date.parse(m.updatedAt || m.createdAt) : NaN;
-          return {
-            role: m.role,
-            body,
-            updatedMs: Number.isFinite(ts) ? ts : 0
-          };
+          const ts = parseAnyTs(it.updatedAt || it.createdAt || payload.updatedAt);
+          return { role: 'assistant', body, updatedMs: ts };
+        }
+      }
+    }
+
+    // 2. Check projection.messages for latest assistant message
+    if (messages && messages.length > 0) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (!m || m.role !== 'assistant' || typeof m.text !== 'string' || !m.text.trim()) continue;
+        const body = cleanMarkdownForPeek(m.text);
+        if (body) {
+          const ts = parseAnyTs(m.updatedAt || m.createdAt);
+          return { role: 'assistant', body, updatedMs: ts };
+        }
+      }
+    }
+
+    // 3. Fallback (e.g. brand-new Working thread before first text reply): latest user prompt
+    if (items && items.length > 0) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const entry = items[i];
+        const it = entry && entry.item ? entry.item : entry;
+        if (!it || it.type !== 'user_message') continue;
+        if (typeof it.text !== 'string' || !it.text.trim()) continue;
+        const body = cleanMarkdownForPeek(it.text);
+        if (body) {
+          const ts = parseAnyTs(it.updatedAt || it.createdAt || payload.updatedAt);
+          return { role: 'user', body, updatedMs: ts };
+        }
+      }
+    }
+    if (messages && messages.length > 0) {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (!m || m.role !== 'user' || typeof m.text !== 'string' || !m.text.trim()) continue;
+        const body = cleanMarkdownForPeek(m.text);
+        if (body) {
+          const ts = parseAnyTs(m.updatedAt || m.createdAt);
+          return { role: 'user', body, updatedMs: ts };
         }
       }
     }
     return null;
   }
 
-  function updatePeekEntry(item) {
+  function updatePeekCardMeta(item, isActive) {
     if (!item || !item.key || !item.thread) return;
-    const reply = extractLatestReplyInfo(item.thread);
-    if (reply && reply.body) {
-      latestPeekData.set(item.key, {
-        projName: item.projInfo && item.projInfo.name ? item.projInfo.name : 'No project',
-        projColor: item.projInfo && item.projInfo.color ? item.projInfo.color : '',
-        lastMsgMs: reply.updatedMs || item.lastMsgMs || 0,
-        role: reply.role,
-        body: reply.body
-      });
-    } else {
-      latestPeekData.delete(item.key);
+    const inline = extractInlineReplyFromThreadObj(item.thread);
+    peekCardMeta.set(item.key, {
+      key: item.key,
+      thread: item.thread,
+      envId: item.thread.environmentId || '',
+      threadId: item.thread.id || '',
+      threadUpdatedAt: String(item.thread.updatedAt || item.lastMsgMs || ''),
+      projName: item.projInfo && item.projInfo.name ? item.projInfo.name : 'No project',
+      projColor: item.projInfo && item.projInfo.color ? item.projInfo.color : '',
+      lastMsgMs: item.lastMsgMs || 0,
+      isActive: !!isActive,
+      inline
+    });
+  }
+
+  function getCachedReplyForMeta(meta) {
+    if (!meta) return null;
+    if (meta.inline && meta.inline.body) return meta.inline;
+    const cached = transcriptCache.get(meta.key);
+    if (cached && cached.body && cached.threadUpdatedAt === meta.threadUpdatedAt) {
+      return cached;
     }
+    if (meta.isActive) {
+      const domHit = extractReplyFromActiveDom();
+      if (domHit && domHit.body) return domHit;
+    }
+    return null;
+  }
+
+  async function fetchReplyForCard(key) {
+    const meta = peekCardMeta.get(key);
+    if (!meta || !meta.threadId) return null;
+
+    const existing = getCachedReplyForMeta(meta);
+    if (existing) return existing;
+
+    const prevCached = transcriptCache.get(key);
+    if (
+      prevCached &&
+      prevCached.failed &&
+      prevCached.threadUpdatedAt === meta.threadUpdatedAt &&
+      Date.now() - prevCached.fetchedAt < PEEK_FAIL_COOLDOWN_MS
+    ) {
+      return null;
+    }
+
+    if (transcriptInFlight.has(key)) {
+      return transcriptInFlight.get(key);
+    }
+
+    const req = (async () => {
+      let reply = null;
+
+      // 1. Native T3 loadThreadTranscript (handles BOTH local MacBook Pro and remote Mac mini auth!)
+      try {
+        const loader = findLoadThreadTranscript();
+        if (loader && meta.envId) {
+          const exit = await loader({
+            environmentId: meta.envId,
+            input: { threadId: meta.threadId }
+          });
+          if (exit && exit._tag === 'Success' && exit.value) {
+            reply = extractReplyFromPayload(exit.value);
+          }
+        }
+      } catch {}
+
+      // 2. Fallback to bounded snapshot HTTP endpoint (super fast & works even on huge transcripts!)
+      if (!reply) {
+        try {
+          const url = `/api/orchestration/threads/${encodeURIComponent(meta.threadId)}/bounded?deferWork=1&deferTurns=1`;
+          const resp = await fetch(url, {
+            credentials: 'include',
+            headers: { 'x-t3-orchestration-protocol': '2' }
+          });
+          if (resp.ok) {
+            const json = await resp.json();
+            reply = extractReplyFromPayload(json);
+          }
+        } catch {}
+      }
+
+      if (reply && reply.body) {
+        const entry = {
+          threadUpdatedAt: meta.threadUpdatedAt,
+          role: reply.role,
+          body: reply.body,
+          updatedMs: reply.updatedMs,
+          fetchedAt: Date.now()
+        };
+        transcriptCache.set(key, entry);
+        // Trim cache if it grows large
+        if (transcriptCache.size > 160) {
+          const oldestKey = transcriptCache.keys().next().value;
+          if (oldestKey) transcriptCache.delete(oldestKey);
+        }
+        return entry;
+      }
+
+      transcriptCache.set(key, {
+        threadUpdatedAt: meta.threadUpdatedAt,
+        failed: true,
+        fetchedAt: Date.now()
+      });
+      return null;
+    })().finally(() => {
+      transcriptInFlight.delete(key);
+      if (peekHoverKey === key && peekDwellReadyKey === key && !peekOpenKey) {
+        showReplyPeek(key);
+      }
+    });
+
+    transcriptInFlight.set(key, req);
+    return req;
   }
 
   function formatPeekTime(ms) {
@@ -3657,7 +3892,11 @@ html:not(.dark) #t3-sg-reply-peek {
     return peekEl;
   }
 
-  function clearPeekTimer() {
+  function clearPeekTimers() {
+    if (peekPrefetchTimer !== null) {
+      window.clearTimeout(peekPrefetchTimer);
+      peekPrefetchTimer = null;
+    }
     if (peekTimer !== null) {
       window.clearTimeout(peekTimer);
       peekTimer = null;
@@ -3665,8 +3904,11 @@ html:not(.dark) #t3-sg-reply-peek {
   }
 
   function hideReplyPeek(keepHoverKey) {
-    clearPeekTimer();
-    if (!keepHoverKey) peekHoverKey = null;
+    clearPeekTimers();
+    if (!keepHoverKey) {
+      peekHoverKey = null;
+      peekDwellReadyKey = null;
+    }
     peekOpenKey = null;
     if (peekEl && peekEl.isConnected) {
       peekEl.setAttribute('data-open', '0');
@@ -3701,26 +3943,33 @@ html:not(.dark) #t3-sg-reply-peek {
       if (!card.matches(':hover')) return;
     } catch {}
 
-    const info = latestPeekData.get(key);
-    if (!info || !info.body) return;
+    const meta = peekCardMeta.get(key);
+    if (!meta) return;
+
+    const reply = getCachedReplyForMeta(meta);
+    if (!reply || !reply.body) {
+      // Kick off fetch if not already started; completion callback will call showReplyPeek(key)
+      fetchReplyForCard(key);
+      return;
+    }
 
     const sidebarEl = card.closest('[data-app-sidebar]') || document.querySelector('[data-app-sidebar]');
     if (!sidebarEl) return;
 
     const el = ensurePeekEl();
-    const dotHtml = info.projColor
-      ? `<span class="t3-sg-peek-dot" style="--t3sg-peek-c:${escapeHtml(info.projColor)}"></span>`
+    const dotHtml = meta.projColor
+      ? `<span class="t3-sg-peek-dot" style="--t3sg-peek-c:${escapeHtml(meta.projColor)}"></span>`
       : '';
-    const suffix = info.role === 'user' ? 'Last prompt' : 'Latest reply';
-    const hdrText = `${info.projName || 'Thread'} · ${suffix}`;
-    const timeText = formatPeekTime(info.lastMsgMs);
+    const suffix = reply.role === 'user' ? 'Last prompt' : 'Latest reply';
+    const hdrText = `${meta.projName || 'Thread'} · ${suffix}`;
+    const timeText = formatPeekTime(reply.updatedMs || meta.lastMsgMs);
 
     el.innerHTML = `
       <div class="t3-sg-peek-hdr">
         <span class="t3-sg-peek-title">${dotHtml}<strong>${escapeHtml(hdrText)}</strong></span>
         ${timeText ? `<span class="t3-sg-peek-time">${escapeHtml(timeText)}</span>` : ''}
       </div>
-      <div class="t3-sg-peek-body">${escapeHtml(info.body)}</div>
+      <div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>
       <div class="t3-sg-peek-foot">
         <span>Click thread to open</span>
         <span>Settle or Snooze on card</span>
@@ -3776,9 +4025,9 @@ html:not(.dark) #t3-sg-reply-peek {
     const items = mode === 'unreplied' ? unrepliedItems : unreadItems;
     const unrepliedCount = unrepliedItems.length;
 
-    // Keep live hover-peek reply text map fresh even when card list signature didn't change
+    // Keep live hover-peek metadata fresh even when card list signature didn't change
     for (const u of items) {
-      updatePeekEntry(u);
+      updatePeekCardMeta(u, u.key === activeThreadKey);
     }
     if (peekOpenKey && !findLivePeekCard(peekOpenKey)) {
       hideReplyPeek(false);
@@ -4789,10 +5038,17 @@ html:not(.dark) #t3-sg-reply-peek {
       const key = getCardPeekKey(card);
       if (!key || key === peekHoverKey) return;
       hideReplyPeek(false);
-      if (!latestPeekData.has(key)) return;
+      if (!peekCardMeta.has(key)) return;
       peekHoverKey = key;
+      peekDwellReadyKey = null;
+      peekPrefetchTimer = window.setTimeout(() => {
+        peekPrefetchTimer = null;
+        if (peekHoverKey === key) fetchReplyForCard(key);
+      }, PEEK_PREFETCH_DELAY_MS);
       peekTimer = window.setTimeout(() => {
         peekTimer = null;
+        if (peekHoverKey !== key) return;
+        peekDwellReadyKey = key;
         showReplyPeek(key);
       }, PEEK_HOVER_DELAY_MS);
     }, true);
