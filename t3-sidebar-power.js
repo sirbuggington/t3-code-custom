@@ -9,6 +9,7 @@
   const COLOR_CACHE_KEY = 't3:project-colors:v1';
   const WORK_OPEN_KEY = 't3:sidebar-power:work-open';
   const UNREAD_OPEN_KEY = 't3:sidebar-power:unread-open';
+  const UNREAD_SUBMODE_KEY = 't3:sidebar-power:unread-submode';
   const LOCAL_UNREAD_KEY = 't3:sidebar-power:local-unread';
   const POPUP_TTL_MS = 10000;
   const HYDRATION_GRACE_MS = 2800;
@@ -55,6 +56,9 @@
   let cachedOnThreadActivate = null;
   let cachedOnContextMenu = null;
   let cachedContextMenuRef = null;
+  let cachedOnSettle = null;
+  let cachedSettleRef = null;
+  const optimisticSettledUntil = new Map();
 
   // Exact T3 Code built-in provider icons as fallback when a provider has no visible row to clone yet
   const FALLBACK_PROVIDER_SVGS = {
@@ -79,12 +83,16 @@
     workingOpen = sessionStorage.getItem(WORK_OPEN_KEY) === '1';
   } catch {}
 
-  // Unread / Unreplied filter mode ('off' | 'unread' | 'unreplied')
-  let unreadMode = 'off';
+  // True persistent Unread / Unreplied toggle:
+  // - unreadFilterOpen: whether the Unread/Unreplied tab is currently open
+  // - unreadSubMode: 'unread' | 'unreplied' (stays on whichever you toggle until you toggle it back!)
+  let unreadFilterOpen = false;
+  let unreadSubMode = 'unread';
   try {
-    const savedMode = sessionStorage.getItem(UNREAD_OPEN_KEY);
-    if (savedMode === '1' || savedMode === 'unread') unreadMode = 'unread';
-    else if (savedMode === 'unreplied') unreadMode = 'unreplied';
+    const savedOpen = sessionStorage.getItem(UNREAD_OPEN_KEY);
+    if (savedOpen === '1' || savedOpen === 'unread' || savedOpen === 'unreplied') unreadFilterOpen = true;
+    const savedSub = sessionStorage.getItem(UNREAD_SUBMODE_KEY);
+    if (savedSub === 'unreplied' || savedOpen === 'unreplied') unreadSubMode = 'unreplied';
   } catch {}
   let lastRenderedUnreadMode = null;
 
@@ -132,7 +140,7 @@
 
   function setWorkingOpen(val) {
     const next = !!val;
-    const wasUnread = unreadMode !== 'off';
+    const wasUnread = unreadFilterOpen;
     workingOpen = next;
     if (workingOpen) {
       if (wasUnread) {
@@ -140,7 +148,7 @@
         wasWorkingRenderedOpen = false;
         prevRenderedWorkKeys.clear();
       }
-      unreadMode = 'off';
+      unreadFilterOpen = false;
       pinnedUnreadKey = null;
       if (workCloseTimer) {
         clearTimeout(workCloseTimer);
@@ -149,41 +157,47 @@
     }
     try {
       sessionStorage.setItem(WORK_OPEN_KEY, workingOpen ? '1' : '0');
-      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadMode === 'off' ? '0' : unreadMode);
+      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadFilterOpen ? '1' : '0');
     } catch {}
     lastWorkSignature = '';
     lastUnreadSignature = '';
     scheduleSync();
   }
 
-  function setUnreadMode(nextMode) {
-    const normalized = nextMode === 'unread' || nextMode === 'unreplied' ? nextMode : 'off';
-    const prev = unreadMode;
-    if (normalized !== 'off') {
-      if (prev === 'off') {
+  function setUnreadFilterOpen(openVal, subModeOverride) {
+    const nextOpen = !!openVal;
+    const prevOpen = unreadFilterOpen;
+    const prevSub = unreadSubMode;
+    if (subModeOverride === 'unread' || subModeOverride === 'unreplied') {
+      unreadSubMode = subModeOverride;
+    }
+    if (nextOpen) {
+      if (!prevOpen) {
         pendingSwapDir = workingOpen ? 'to-unread' : 'none';
-        // Ensure Working animates cleanly if we later swap back from Unread -> Working
         wasWorkingRenderedOpen = false;
         prevRenderedWorkKeys.clear();
-      } else if (prev !== normalized) {
-        pendingSwapDir = normalized === 'unreplied' ? 'to-unreplied' : 'to-unread-sub';
+      } else if (prevSub !== unreadSubMode) {
+        pendingSwapDir = unreadSubMode === 'unreplied' ? 'to-unreplied' : 'to-unread-sub';
         prevRenderedUnreadKeys.clear();
       }
     }
-    unreadMode = normalized;
-    if (unreadMode !== 'unread') pinnedUnreadKey = null;
+    unreadFilterOpen = nextOpen;
+    if (!unreadFilterOpen || unreadSubMode !== 'unread') pinnedUnreadKey = null;
     try {
-      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadMode === 'off' ? '0' : unreadMode);
+      sessionStorage.setItem(UNREAD_OPEN_KEY, unreadFilterOpen ? '1' : '0');
+      sessionStorage.setItem(UNREAD_SUBMODE_KEY, unreadSubMode);
     } catch {}
     lastUnreadSignature = '';
     lastWorkSignature = '';
     scheduleSync();
   }
 
-  function cycleUnreadMode() {
-    if (unreadMode === 'off') setUnreadMode('unread');
-    else if (unreadMode === 'unread') setUnreadMode('unreplied');
-    else setUnreadMode('off');
+  function handleUnreadPillClick() {
+    if (!unreadFilterOpen) {
+      setUnreadFilterOpen(true);
+    } else {
+      setUnreadFilterOpen(true, unreadSubMode === 'unread' ? 'unreplied' : 'unread');
+    }
   }
 
   function pulseNativeListEnter(sidebarEl) {
@@ -470,10 +484,16 @@
 
   function isSettledOrExcluded(t, sectionByThreadKey) {
     if (!t || t.archivedAt != null) return true;
+    const tk = threadKey(t);
+    const optUntil = optimisticSettledUntil.get(tk);
+    if (optUntil) {
+      if (Date.now() < optUntil) return true;
+      optimisticSettledUntil.delete(tk);
+    }
     if (t.settledOverride === 'settled' || t.settled === true) return true;
     if (t.lineage && t.lineage.parentThreadId != null) return true;
     if (sectionByThreadKey && sectionByThreadKey.size > 0) {
-      const sec = sectionByThreadKey.get(threadKey(t));
+      const sec = sectionByThreadKey.get(tk);
       if (!sec || !ACTIVE_SECTIONS.has(sec)) return true;
     } else if (t.snoozedUntil != null) {
       const untilMs = Date.parse(t.snoozedUntil);
@@ -899,7 +919,7 @@
       if (f.memoizedState) {
         let hook = f.memoizedState;
         let steps = 0;
-        while (hook && steps++ < 90) {
+        while (hook && steps++ < 150) {
           const ms = hook.memoizedState;
           if (Array.isArray(ms) && ms.length > 80) {
             for (let i = 0; i < ms.length; i++) {
@@ -916,11 +936,17 @@
               }
             }
           } else if (ms && typeof ms === 'object') {
-            if (typeof ms.current === 'function' && !cachedContextMenuRef) {
+            if (typeof ms.current === 'function' && (!cachedContextMenuRef || !cachedSettleRef)) {
               try {
                 const src = Function.prototype.toString.call(ms.current);
-                if (src.includes('contextMenu.show') && src.includes('snooze:')) {
+                if (!cachedContextMenuRef && src.includes('contextMenu.show') && src.includes('snooze:')) {
                   cachedContextMenuRef = ms;
+                }
+                if (
+                  !cachedSettleRef &&
+                  (src.includes('Failed to settle thread') || (src.includes('coSettlingKeys') && src.includes('settle')))
+                ) {
+                  cachedSettleRef = ms;
                 }
               } catch {}
             }
@@ -1061,6 +1087,9 @@
             if (typeof p.onContextMenu === 'function') {
               cachedOnContextMenu = p.onContextMenu;
             }
+            if (typeof p.onSettle === 'function') {
+              cachedOnSettle = p.onSettle;
+            }
             captureRowIcons(row, p.thread);
             const navParent = row.getAttribute('data-sidebar-parent') || '';
             if (navParent.startsWith('folder:')) {
@@ -1153,6 +1182,11 @@
         lastUnreadSignature = '';
         scheduleSync();
       }, 650);
+      setTimeout(() => {
+        lastWorkSignature = '';
+        lastUnreadSignature = '';
+        scheduleSync();
+      }, 1500);
       return;
     }
 
@@ -1170,6 +1204,110 @@
         }));
       }
     }
+  }
+
+  function findNativeSettleHandler(sidebarEl) {
+    if (typeof cachedOnSettle === 'function') return cachedOnSettle;
+    if (cachedSettleRef && typeof cachedSettleRef.current === 'function') return cachedSettleRef.current;
+    if (!sidebarEl) return null;
+
+    // 1. Check any mounted thread row fiber (even if hidden via display:none)
+    for (const row of sidebarEl.querySelectorAll('[data-sidebar-row]')) {
+      let cur = getFiber(row);
+      for (let i = 0; i < 16 && cur; i++) {
+        const p = cur.memoizedProps;
+        if (p && typeof p.onSettle === 'function') {
+          cachedOnSettle = p.onSettle;
+          return cachedOnSettle;
+        }
+        cur = cur.return;
+      }
+    }
+
+    // 2. Scan fce hooks + memoCache for Oi/Ai settle handler
+    const contentEl = sidebarEl.querySelector('[data-sidebar="content"]') || sidebarEl;
+    let f = getFiber(contentEl);
+    for (let depth = 0; depth < 24 && f; depth++) {
+      let hook = f.memoizedState;
+      let steps = 0;
+      while (hook && steps++ < 180) {
+        const ms = hook.memoizedState;
+        if (ms && typeof ms === 'object' && typeof ms.current === 'function') {
+          try {
+            const src = Function.prototype.toString.call(ms.current);
+            if (src.includes('Failed to settle thread') || (src.includes('coSettlingKeys') && src.includes('settle'))) {
+              cachedSettleRef = ms;
+              return ms.current;
+            }
+          } catch {}
+        }
+        hook = hook.next;
+      }
+      const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
+      if (Array.isArray(mcData)) {
+        for (const chunk of mcData) {
+          if (!Array.isArray(chunk)) continue;
+          for (let j = 0; j < chunk.length; j++) {
+            const slot = chunk[j];
+            if (typeof slot === 'function') {
+              try {
+                const src = Function.prototype.toString.call(slot);
+                if (src.includes('Failed to settle thread') || (src.includes('coSettlingKeys') && src.includes('settle'))) {
+                  cachedOnSettle = slot;
+                  return slot;
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+      f = f.return;
+    }
+    return null;
+  }
+
+  function settleThreadNative(thread, sidebarEl) {
+    if (!thread) return;
+    const key = threadKey(thread);
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    const handler = findNativeSettleHandler(sidebarEl);
+
+    // Clear unread & optimistic-hide immediately so the card disappears snappily
+    optimisticSettledUntil.set(key, Date.now() + 4500);
+    if (localUnreadMap.delete(key)) persistLocalUnread();
+    if (pinnedUnreadKey === key) pinnedUnreadKey = null;
+    dismissDonePopup(key);
+
+    if (handler) {
+      try {
+        handler(ref);
+      } catch (err) {
+        console.error('[t3-sidebar-power] settle error:', err);
+        optimisticSettledUntil.delete(key);
+      }
+    } else if (sidebarEl) {
+      // Fallback: click native row's Settle button if mounted
+      const nativeRow = sidebarEl.querySelector(`li[data-thread-item="${CSS.escape(key)}"] button[aria-label="Settle thread"]`);
+      if (nativeRow) {
+        nativeRow.click();
+      } else {
+        optimisticSettledUntil.delete(key);
+      }
+    }
+
+    lastWorkSignature = '';
+    lastUnreadSignature = '';
+    scheduleSync();
+    setTimeout(() => {
+      lastWorkSignature = '';
+      lastUnreadSignature = '';
+      scheduleSync();
+    }, 300);
+    setTimeout(() => {
+      lastWorkSignature = '';
+      lastUnreadSignature = '';
+      scheduleSync();
+    }, 900);
   }
 
   function navigateToThread(thread, sidebarEl, opts) {
@@ -1668,8 +1806,8 @@
   box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.38);
 }
 [data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-tone="unreplied"] {
-  background: rgba(245, 158, 11, 0.24);
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.42);
+  background: rgba(167, 139, 250, 0.24);
+  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.44);
 }
 [data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-tone="working"] {
   background: rgba(56, 189, 248, 0.24);
@@ -1707,9 +1845,12 @@
   color: #a7f3d0;
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="unread"][data-submode="unreplied"] {
-  color: #fde68a;
+  color: #e4dcff;
 }
-[data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-unread="1"]:not([data-active="1"]) {
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-submode="unreplied"]:not([data-active="1"]) {
+  color: #c4b5fd;
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-unread="1"]:not([data-active="1"]):not([data-submode="unreplied"]) {
   color: #86efac;
 }
 .t3-sg-umorph {
@@ -1729,7 +1870,7 @@
 .t3-sg-umorph .t3-sg-uico-reply {
   opacity: 0;
   transform: scale(0.55) rotate(-18deg);
-  color: #fbbf24;
+  color: #c4b5fd;
 }
 [data-kind="unread"][data-submode="unreplied"] .t3-sg-umorph .t3-sg-udot {
   opacity: 0 !important;
@@ -1954,8 +2095,8 @@
   transition: background-color 220ms ease, border-color 220ms ease;
 }
 [data-t3-sg-unread-drawer="1"][data-mode="unreplied"] {
-  background: rgba(245, 158, 11, 0.055);
-  border-color: rgba(245, 158, 11, 0.24);
+  background: rgba(167, 139, 250, 0.06);
+  border-color: rgba(167, 139, 250, 0.25);
 }
 [data-t3-sg-unread-drawer="1"][data-enter="1"] {
   animation: t3sgDrawerInY 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -1969,54 +2110,13 @@
 [data-swap-dir="to-unread-sub"] .t3-sg-card[data-enter="1"] {
   animation: t3sgCardEnterFromRight 200ms cubic-bezier(0.22, 1, 0.36, 1) var(--t3sg-delay, 0ms) both;
 }
-.t3-sg-subtabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.t3-sg-subtab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 6px;
-  padding: 2.5px 6.5px;
-  background: transparent;
-  color: var(--sidebar-muted-foreground, #8b9eb4);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
-}
-.t3-sg-subtab:hover {
-  color: var(--sidebar-foreground, #eef4fb);
-  background: rgba(148, 178, 212, 0.10);
-}
-.t3-sg-subtab[data-active="1"][data-tab="unread"] {
-  background: rgba(52, 211, 153, 0.16);
-  color: #86efac;
-  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28);
-}
-.t3-sg-subtab[data-active="1"][data-tab="unreplied"] {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.32);
-}
-.t3-sg-subtab svg {
-  width: 11px;
-  height: 11px;
-  flex-shrink: 0;
-}
 .t3-sg-chip-unreplied {
   display: inline-flex;
   align-items: center;
   gap: 3.5px;
   font-size: 11.5px;
   font-weight: 500;
-  color: #fcd34d;
+  color: #c4b5fd;
   flex-shrink: 0;
 }
 .t3-sg-chip-unreplied svg {
@@ -2024,12 +2124,65 @@
   height: 12px;
   flex-shrink: 0;
 }
-[data-t3-sg-unread-drawer="1"][data-mode="unreplied"] .t3-sg-unread-hide {
-  color: #d6b87c;
+/* Native-style hover Settle button on Working, Unread & Unreplied cards */
+.t3-sg-status-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 18px;
+  flex-shrink: 0;
 }
-[data-t3-sg-unread-drawer="1"][data-mode="unreplied"] .t3-sg-unread-hide:hover {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fef3c7;
+.t3-sg-status-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: opacity 110ms ease;
+}
+.t3-sg-settle-btn {
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted-foreground, #98adc4);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+.t3-sg-settle-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.t3-sg-card:hover .t3-sg-status-idle,
+.t3-sg-status-slot:focus-within .t3-sg-status-idle {
+  opacity: 0;
+  pointer-events: none;
+}
+.t3-sg-card:hover .t3-sg-settle-btn,
+.t3-sg-status-slot:focus-within .t3-sg-settle-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+.t3-sg-settle-btn:hover,
+.t3-sg-settle-btn:focus-visible {
+  color: var(--sidebar-foreground, #ffffff);
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
 }
 .t3-sg-unread-title {
   display: inline-flex;
@@ -2575,7 +2728,12 @@ li[data-t3-sg-grp-pos="last"]::before {
       pill.querySelector('[data-kind="group"]').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (unreadMode !== 'off') setUnreadMode('off');
+        if (unreadFilterOpen) {
+          // Return straight back to Projects/Recent without flipping the current mode
+          setUnreadFilterOpen(false);
+          if (workingOpen) setWorkingOpen(false);
+          return;
+        }
         if (workingOpen) setWorkingOpen(false);
         const cur = e.currentTarget.getAttribute('data-grouped') === '1';
         toggleNativeGroupedMode(cur);
@@ -2583,12 +2741,12 @@ li[data-t3-sg-grp-pos="last"]::before {
       pill.querySelector('[data-kind="unread"]').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        cycleUnreadMode();
+        handleUnreadPillClick();
       });
       pill.querySelector('[data-kind="working"]').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        setWorkingOpen(unreadMode !== 'off' ? true : !workingOpen);
+        setWorkingOpen(unreadFilterOpen ? true : !workingOpen);
       });
       btnGroup.appendChild(pill);
     }
@@ -2697,7 +2855,7 @@ li[data-t3-sg-grp-pos="last"]::before {
 
     // 2. Render Collapsible Working section inside scrolling [data-sidebar="content"] (smooth grid expand/collapse!)
     if (!workHost) return;
-    const isUnreadCovering = unreadMode !== 'off';
+    const isUnreadCovering = unreadFilterOpen;
     let workWrap = workHost.querySelector(':scope > .t3-sg-work-collapse');
     let workDrawer = workWrap ? workWrap.querySelector('[data-t3-sg-work-drawer="1"]') : null;
     if (!workingOpen || isUnreadCovering) {
@@ -2779,23 +2937,26 @@ li[data-t3-sg-grp-pos="last"]::before {
               const shouldAnimateCard = isFreshWorkOpen || !prevRenderedWorkKeys.has(w.key);
               const idx = shouldAnimateCard ? staggerCounter++ : -1;
               return `
-                <button type="button" class="t3-sg-card"
-                        data-t3-sg-work-key="${escapeHtml(w.key)}"
-                        data-colored="${pv.color ? '1' : '0'}"
-                        data-active="${isAct ? '1' : '0'}"
-                        ${shouldAnimateCard ? 'data-enter="1"' : ''}
-                        ${renderCardStyleAttr(pv.color, idx)}>
+                <div role="button" tabindex="0" class="t3-sg-card"
+                     data-t3-sg-work-key="${escapeHtml(w.key)}"
+                     data-colored="${pv.color ? '1' : '0'}"
+                     data-active="${isAct ? '1' : '0'}"
+                     ${shouldAnimateCard ? 'data-enter="1"' : ''}
+                     ${renderCardStyleAttr(pv.color, idx)}>
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
-                    ${renderStatusChipHtml(w.thread, w.status)}
+                    <span class="t3-sg-status-slot">
+                      <span class="t3-sg-status-idle">${renderStatusChipHtml(w.thread, w.status)}</span>
+                      <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(w.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                    </span>
                   </div>
                   <div class="t3-sg-title">${escapeHtml(w.thread.title || 'Untitled thread')}</div>
                   <div class="t3-sg-meta">
                     ${renderCardEnvHtml(w.envLabel)}
                     ${renderProviderIconHtml(w.thread)}
                   </div>
-                </button>
+                </div>
               `;
             })
             .join('');
@@ -2834,6 +2995,14 @@ li[data-t3-sg-grp-pos="last"]::before {
     for (const btn of workDrawer.querySelectorAll('[data-t3-sg-work-key]')) {
       const key = btn.getAttribute('data-t3-sg-work-key');
       btn.addEventListener('click', (e) => {
+        const settleEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-settle-key]') : null;
+        if (settleEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const found = workingThreads.find((w) => w.key === key);
+          if (found) settleThreadNative(found.thread, sidebarEl);
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         for (const other of workDrawer.querySelectorAll('[data-t3-sg-work-key]')) {
@@ -2841,6 +3010,14 @@ li[data-t3-sg-grp-pos="last"]::before {
         }
         const found = workingThreads.find((w) => w.key === key);
         if (found) navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+      });
+      btn.addEventListener('keydown', (e) => {
+        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key]')) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const found = workingThreads.find((w) => w.key === key);
+          if (found) navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+        }
       });
       btn.addEventListener('contextmenu', (e) => {
         const found = workingThreads.find((w) => w.key === key);
@@ -2859,7 +3036,7 @@ li[data-t3-sg-grp-pos="last"]::before {
     sidebarEl,
     isSearching
   ) {
-    const showFilter = unreadMode !== 'off' && !isSearching;
+    const showFilter = unreadFilterOpen && !isSearching;
     setAttrIfDiff(sidebarEl, 'data-t3-sg-unread-only', showFilter ? '1' : null);
     if (!unreadHost) return;
     let drawer = unreadHost.querySelector('[data-t3-sg-unread-drawer="1"]');
@@ -2875,7 +3052,7 @@ li[data-t3-sg-grp-pos="last"]::before {
       return;
     }
 
-    const mode = unreadMode; // 'unread' | 'unreplied'
+    const mode = unreadSubMode; // 'unread' | 'unreplied'
     const items = mode === 'unreplied' ? unrepliedItems : unreadItems;
     const unrepliedCount = unrepliedItems.length;
 
@@ -2934,72 +3111,51 @@ li[data-t3-sg-grp-pos="last"]::before {
                   ? ''
                   : `<span class="t3-sg-chip-done">${ICONS.doneCircle} Done</span>`;
               return `
-                <button type="button" class="t3-sg-card"
-                        data-t3-sg-unread-key="${escapeHtml(u.key)}"
-                        data-colored="${pv.color ? '1' : '0'}"
-                        data-active="${isAct ? '1' : '0'}"
-                        ${shouldAnimateCard ? 'data-enter="1"' : ''}
-                        ${renderCardStyleAttr(pv.color, idx)}>
+                <div role="button" tabindex="0" class="t3-sg-card"
+                     data-t3-sg-unread-key="${escapeHtml(u.key)}"
+                     data-colored="${pv.color ? '1' : '0'}"
+                     data-active="${isAct ? '1' : '0'}"
+                     ${shouldAnimateCard ? 'data-enter="1"' : ''}
+                     ${renderCardStyleAttr(pv.color, idx)}>
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
-                    ${statusHtml}
-                    ${rel ? `<span class="t3-sg-time">${escapeHtml(rel)}</span>` : ''}
+                    <span class="t3-sg-status-slot">
+                      <span class="t3-sg-status-idle">
+                        ${statusHtml}
+                        ${rel ? `<span class="t3-sg-time">${escapeHtml(rel)}</span>` : ''}
+                      </span>
+                      <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(u.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                    </span>
                   </div>
                   <div class="t3-sg-title">${escapeHtml(u.thread.title || 'Untitled thread')}</div>
                   <div class="t3-sg-meta">
                     ${renderCardEnvHtml(u.envLabel)}
                     ${renderProviderIconHtml(u.thread)}
                   </div>
-                </button>
+                </div>
               `;
             })
             .join('');
 
-    drawer.innerHTML = `
-      <div class="t3-sg-work-hdr">
-        <div class="t3-sg-subtabs" role="tablist">
-          <button type="button" class="t3-sg-subtab" data-tab="unread" data-active="${mode === 'unread' ? '1' : '0'}">
-            <span class="t3-sg-udot${trueUnreadCount > 0 ? ' live' : ''}"></span>
-            Unread · ${trueUnreadCount}
-          </button>
-          <button type="button" class="t3-sg-subtab" data-tab="unreplied" data-active="${mode === 'unreplied' ? '1' : '0'}">
-            ${ICONS.replyTiny}
-            Unreplied · ${unrepliedCount}
-          </button>
-        </div>
-        <button type="button" class="t3-sg-unread-hide" data-t3-sg-hide-unread="1">All ${ICONS.close}</button>
-      </div>
-      ${cardsHtml}
-    `;
+    drawer.innerHTML = cardsHtml;
 
     prevRenderedUnreadKeys.clear();
     for (const u of items) prevRenderedUnreadKeys.add(u.key);
     wasUnreadRenderedOpen = true;
     lastRenderedUnreadMode = mode;
 
-    for (const tabBtn of drawer.querySelectorAll('.t3-sg-subtab')) {
-      tabBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const targetTab = tabBtn.getAttribute('data-tab');
-        if (targetTab === 'unread' || targetTab === 'unreplied') {
-          if (targetTab !== unreadMode) setUnreadMode(targetTab);
-        }
-      });
-    }
-
-    const hideBtn = drawer.querySelector('[data-t3-sg-hide-unread="1"]');
-    if (hideBtn) {
-      hideBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setUnreadMode('off');
-      });
-    }
     for (const btn of drawer.querySelectorAll('[data-t3-sg-unread-key]')) {
       const key = btn.getAttribute('data-t3-sg-unread-key');
       btn.addEventListener('click', (e) => {
+        const settleEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-settle-key]') : null;
+        if (settleEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const found = items.find((u) => u.key === key);
+          if (found) settleThreadNative(found.thread, sidebarEl);
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         for (const other of drawer.querySelectorAll('[data-t3-sg-unread-key]')) {
@@ -3012,6 +3168,20 @@ li[data-t3-sg-grp-pos="last"]::before {
             lastUnreadSignature = '';
           }
           navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+        }
+      });
+      btn.addEventListener('keydown', (e) => {
+        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key]')) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const found = items.find((u) => u.key === key);
+          if (found) {
+            if (mode === 'unread') {
+              pinnedUnreadKey = found.key;
+              lastUnreadSignature = '';
+            }
+            navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
+          }
         }
       });
       btn.addEventListener('contextmenu', (e) => {
@@ -3068,7 +3238,7 @@ li[data-t3-sg-grp-pos="last"]::before {
     }
 
     // Clear pinned unread item as soon as user clicks off that thread or leaves Unread tab
-    if (unreadMode !== 'unread' || (pinnedUnreadKey && activeThreadKey !== pinnedUnreadKey)) {
+    if (!unreadFilterOpen || unreadSubMode !== 'unread' || (pinnedUnreadKey && activeThreadKey !== pinnedUnreadKey)) {
       pinnedUnreadKey = null;
     }
 
@@ -3160,7 +3330,7 @@ li[data-t3-sg-grp-pos="last"]::before {
     const trueUnreadCount = unreadItems.length;
     const unrepliedCount = unrepliedItems.length;
     const displayUnreadItems = [...unreadItems];
-    if (unreadMode === 'unread' && pinnedUnreadKey && !unreadThreadKeys.has(pinnedUnreadKey)) {
+    if (unreadFilterOpen && unreadSubMode === 'unread' && pinnedUnreadKey && !unreadThreadKeys.has(pinnedUnreadKey)) {
       const pt = data.threadsByKey.get(pinnedUnreadKey);
       if (pt && !isSettledOrExcluded(pt, data.sectionByThreadKey)) {
         displayUnreadItems.push({
@@ -3177,7 +3347,7 @@ li[data-t3-sg-grp-pos="last"]::before {
 
     const searchInput = sidebarEl.querySelector('input[type="search"], input[placeholder*="Search" i]');
     const isSearching = !!(searchInput && String(searchInput.value || '').trim().length > 0);
-    const isUnreadFilterActive = unreadMode !== 'off';
+    const isUnreadFilterActive = unreadFilterOpen;
 
     // Update top pill button states
     if (mounts.pill) {
@@ -3191,17 +3361,18 @@ li[data-t3-sg-grp-pos="last"]::before {
 
       if (unrBtn) {
         setAttrIfDiff(unrBtn, 'data-active', isUnreadFilterActive ? '1' : '0');
-        setAttrIfDiff(unrBtn, 'data-submode', unreadMode);
+        setAttrIfDiff(unrBtn, 'data-submode', unreadSubMode);
         setAttrIfDiff(unrBtn, 'data-has-unread', trueUnreadCount > 0 ? '1' : '0');
-        unrBtn.title =
-          unreadMode === 'unread'
-            ? `Unread (${trueUnreadCount}) — click again for Unreplied (${unrepliedCount})`
-            : unreadMode === 'unreplied'
-            ? `Unreplied (${unrepliedCount}) — click to exit`
-            : `Show unread (${trueUnreadCount}) — click twice for unreplied (${unrepliedCount})`;
+        unrBtn.title = isUnreadFilterActive
+          ? unreadSubMode === 'unread'
+            ? `Unread (${trueUnreadCount}) — click to switch to Unreplied (${unrepliedCount})`
+            : `Unreplied (${unrepliedCount}) — click to switch to Unread (${trueUnreadCount})`
+          : unreadSubMode === 'unreplied'
+          ? `Show Unreplied (${unrepliedCount}) — click again to switch to Unread`
+          : `Show Unread (${trueUnreadCount}) — click again to switch to Unreplied`;
       }
       if (udot) udot.classList.toggle('live', trueUnreadCount > 0);
-      const pillUnreadNum = String(unreadMode === 'unreplied' ? unrepliedCount : trueUnreadCount);
+      const pillUnreadNum = String(unreadSubMode === 'unreplied' ? unrepliedCount : trueUnreadCount);
       if (ucnt && ucnt.textContent !== pillUnreadNum) {
         ucnt.textContent = pillUnreadNum;
       }
@@ -3209,7 +3380,11 @@ li[data-t3-sg-grp-pos="last"]::before {
       if (grpBtn) {
         setAttrIfDiff(grpBtn, 'data-grouped', data.isGrouped ? '1' : '0');
         setAttrIfDiff(grpBtn, 'data-active', !isUnreadFilterActive && data.isGrouped ? '1' : '0');
-        grpBtn.title = data.isGrouped
+        grpBtn.title = isUnreadFilterActive
+          ? data.isGrouped
+            ? 'Back to Projects'
+            : 'Back to Recent'
+          : data.isGrouped
           ? 'Project mode — click for Recent'
           : 'Recent mode — click for Projects';
       }
@@ -3236,7 +3411,7 @@ li[data-t3-sg-grp-pos="last"]::before {
         : data.isGrouped
         ? 'group'
         : null;
-      const thumbTone = unreadMode === 'unreplied' ? 'unreplied' : thumbKind;
+      const thumbTone = isUnreadFilterActive && unreadSubMode === 'unreplied' ? 'unreplied' : thumbKind;
       const targetBtn =
         thumbKind === 'unread' ? unrBtn : thumbKind === 'working' ? wrkBtn : thumbKind === 'group' ? grpBtn : null;
 
