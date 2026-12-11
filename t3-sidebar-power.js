@@ -3088,8 +3088,8 @@ li[data-t3-sg-grp-pos="last"]::before {
   z-index: 99999;
   width: 328px;
   max-width: min(328px, calc(100vw - 24px));
-  padding: 10px 12px;
-  border-radius: 11px;
+  padding: 9px 12px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--popover, #1e2a39) 95%, #0e1620);
   border: 1px solid color-mix(in srgb, var(--border, #425874) 82%, rgba(255, 255, 255, 0.08));
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -3097,9 +3097,6 @@ li[data-t3-sg-grp-pos="last"]::before {
   -webkit-backdrop-filter: blur(12px);
   color: var(--foreground, #eef4fb);
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   opacity: 0;
   transform: translateX(-5px);
   visibility: hidden;
@@ -3116,46 +3113,12 @@ html:not(.dark) #t3-sg-reply-peek {
   border-color: color-mix(in srgb, var(--border, #cbd5e1) 85%, transparent);
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
 }
-.t3-sg-peek-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--muted-foreground, #8ea3bb);
-}
-.t3-sg-peek-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.t3-sg-peek-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--t3sg-peek-c, #8ea3bb);
-}
-.t3-sg-peek-title strong {
-  color: var(--foreground, #dce8f5);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.t3-sg-peek-time {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
 .t3-sg-peek-body {
   font-size: 12px;
   line-height: 1.48;
-  color: color-mix(in srgb, var(--foreground, #eef4fb) 88%, transparent);
+  color: color-mix(in srgb, var(--foreground, #eef4fb) 92%, transparent);
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
@@ -3637,12 +3600,12 @@ html:not(.dark) #t3-sg-reply-peek {
       thread.latestVisibleMessage ||
       (thread.source && thread.source.latestVisibleMessage) ||
       null;
-    if (lvm && typeof lvm === 'object' && typeof lvm.text === 'string' && lvm.text.trim()) {
+    if (lvm && typeof lvm === 'object' && lvm.role === 'assistant' && typeof lvm.text === 'string' && lvm.text.trim()) {
       const body = cleanMarkdownForPeek(lvm.text);
       if (body) {
         const updatedMs = lvm.updatedAt ? Date.parse(lvm.updatedAt) : NaN;
         return {
-          role: lvm.role || 'assistant',
+          role: 'assistant',
           body,
           updatedMs: Number.isFinite(updatedMs) ? updatedMs : 0
         };
@@ -3711,32 +3674,6 @@ html:not(.dark) #t3-sg-reply-peek {
         if (body) {
           const ts = parseAnyTs(m.updatedAt || m.createdAt);
           return { role: 'assistant', body, updatedMs: ts };
-        }
-      }
-    }
-
-    // 3. Fallback (e.g. brand-new Working thread before first text reply): latest user prompt
-    if (items && items.length > 0) {
-      for (let i = items.length - 1; i >= 0; i--) {
-        const entry = items[i];
-        const it = entry && entry.item ? entry.item : entry;
-        if (!it || it.type !== 'user_message') continue;
-        if (typeof it.text !== 'string' || !it.text.trim()) continue;
-        const body = cleanMarkdownForPeek(it.text);
-        if (body) {
-          const ts = parseAnyTs(it.updatedAt || it.createdAt || payload.updatedAt);
-          return { role: 'user', body, updatedMs: ts };
-        }
-      }
-    }
-    if (messages && messages.length > 0) {
-      for (let i = messages.length - 1; i >= 0; i--) {
-        const m = messages[i];
-        if (!m || m.role !== 'user' || typeof m.text !== 'string' || !m.text.trim()) continue;
-        const body = cleanMarkdownForPeek(m.text);
-        if (body) {
-          const ts = parseAnyTs(m.updatedAt || m.createdAt);
-          return { role: 'user', body, updatedMs: ts };
         }
       }
     }
@@ -3947,20 +3884,7 @@ html:not(.dark) #t3-sg-reply-peek {
     if (!sidebarEl) return;
 
     const el = ensurePeekEl();
-    const dotHtml = meta.projColor
-      ? `<span class="t3-sg-peek-dot" style="--t3sg-peek-c:${escapeHtml(meta.projColor)}"></span>`
-      : '';
-    const suffix = reply.role === 'user' ? 'Last prompt' : 'Latest reply';
-    const hdrText = `${meta.projName || 'Thread'} · ${suffix}`;
-    const timeText = formatPeekTime(reply.updatedMs || meta.lastMsgMs);
-
-    el.innerHTML = `
-      <div class="t3-sg-peek-hdr">
-        <span class="t3-sg-peek-title">${dotHtml}<strong>${escapeHtml(hdrText)}</strong></span>
-        ${timeText ? `<span class="t3-sg-peek-time">${escapeHtml(timeText)}</span>` : ''}
-      </div>
-      <div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>
-    `;
+    el.innerHTML = `<div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>`;
 
     const sRect = sidebarEl.getBoundingClientRect();
     const cRect = card.getBoundingClientRect();
@@ -3969,8 +3893,8 @@ html:not(.dark) #t3-sg-reply-peek {
     const left = Math.min(window.innerWidth - popW - 12, Math.max(12, Math.round(sRect.right + 8)));
     el.style.left = `${left}px`;
 
-    const popH = el.offsetHeight || 116;
-    const top = Math.max(12, Math.min(window.innerHeight - popH - 12, Math.round(cRect.top - 4)));
+    const popH = el.offsetHeight || 84;
+    const top = Math.max(12, Math.min(window.innerHeight - popH - 12, Math.round(cRect.top - 2)));
     el.style.top = `${top}px`;
 
     el.setAttribute('data-open', '1');
