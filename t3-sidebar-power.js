@@ -1652,16 +1652,23 @@
 .t3-sg-card:hover {
   background: var(--sidebar-row-hover, rgba(148, 178, 212, 0.08));
 }
+.t3-sg-card:not([data-colored="1"]):hover {
+  box-shadow: inset 0 0 0 1px rgba(186, 208, 232, 0.26);
+  background: color-mix(in srgb, var(--sidebar-row-hover, #243346) 85%, rgba(186, 208, 232, 0.10));
+}
 .t3-sg-card[data-colored="1"]:hover {
   box-shadow: inset 0 0 0 1px rgba(var(--t3sg-rgb), 0.42);
   background: color-mix(in srgb, var(--t3sg-c) 8%, transparent);
 }
-.t3-sg-card[data-active="1"][data-colored="1"] {
+.t3-sg-card[data-active="1"][data-colored="1"],
+.t3-sg-card[data-active="1"][data-colored="1"]:hover {
   box-shadow: inset 0 0 0 1px rgba(var(--t3sg-rgb), 0.62), inset 0 1px 0 rgba(var(--t3sg-rgb), 0.28);
   background: color-mix(in srgb, var(--t3sg-c) 10%, var(--sidebar-row-active, #1c2634));
 }
-.t3-sg-card[data-active="1"]:not([data-colored="1"]) {
-  background: var(--sidebar-row-active, rgba(148, 178, 212, 0.14));
+.t3-sg-card[data-active="1"]:not([data-colored="1"]),
+.t3-sg-card[data-active="1"]:not([data-colored="1"]):hover {
+  box-shadow: inset 0 0 0 1px rgba(214, 230, 248, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, #d4e6fa 14%, var(--sidebar-row-active, #253447));
 }
 
 .t3-sg-top {
@@ -2180,6 +2187,9 @@ li[data-t3-sg-grp-pos="last"]::before {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        for (const other of workDrawer.querySelectorAll('[data-t3-sg-work-key]')) {
+          other.setAttribute('data-active', other === btn ? '1' : '0');
+        }
         const found = workingThreads.find((w) => w.key === key);
         if (found) navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
       });
