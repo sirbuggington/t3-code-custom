@@ -28,6 +28,8 @@ SIDEBAR_POWER_SRC = HOME / ".t3/tools/t3-usage-layout/t3-sidebar-power.js"
 SIDEBAR_POWER_NAME = "t3-sidebar-power.js"
 PICKER_CSS_SRC = HOME / ".t3/tools/t3-usage-layout/t3-model-picker.css"
 PICKER_CSS_NAME = "t3-model-picker.css"
+PICKER_JS_SRC = HOME / ".t3/tools/t3-usage-layout/t3-model-picker.js"
+PICKER_JS_NAME = "t3-model-picker.js"
 STAMP_FILE = TARGET_DIR / ".t3-sync-stamp.json"
 MANIFEST_FILE = TARGET_DIR / ".t3-sync-manifest.json"
 LOCK_DIR = HOME / ".t3/tools/t3-usage-layout/.sync.lock"
@@ -70,6 +72,7 @@ def compute_stamp() -> dict:
     proj_colors_hash = hashlib.sha256(PROJ_COLORS_SRC.read_bytes()).hexdigest() if PROJ_COLORS_SRC.exists() else ""
     sidebar_power_hash = hashlib.sha256(SIDEBAR_POWER_SRC.read_bytes()).hexdigest() if SIDEBAR_POWER_SRC.exists() else ""
     picker_css_hash = hashlib.sha256(PICKER_CSS_SRC.read_bytes()).hexdigest() if PICKER_CSS_SRC.exists() else ""
+    picker_js_hash = hashlib.sha256(PICKER_JS_SRC.read_bytes()).hexdigest() if PICKER_JS_SRC.exists() else ""
     return {
         "appVersion": app_ver,
         "asarSize": st.st_size,
@@ -78,6 +81,7 @@ def compute_stamp() -> dict:
         "projColorsSha256": proj_colors_hash,
         "sidebarPowerSha256": sidebar_power_hash,
         "pickerCssSha256": picker_css_hash,
+        "pickerJsSha256": picker_js_hash,
     }
 
 
@@ -115,7 +119,7 @@ def atomic_copy_file(src: Path, dest: Path) -> None:
     os.replace(tmp, dest)
 
 
-def patch_index_html(html: str, short_hash: str, picker_css_hash: str, proj_colors_hash: str, sidebar_power_hash: str) -> str:
+def patch_index_html(html: str, short_hash: str, picker_css_hash: str, proj_colors_hash: str, sidebar_power_hash: str, picker_js_hash: str = "") -> str:
     if picker_css_hash:
         css_tag = f'<link rel="stylesheet" href="/{PICKER_CSS_NAME}?v={picker_css_hash}" />'
         if "</head>" in html:
@@ -127,6 +131,8 @@ def patch_index_html(html: str, short_hash: str, picker_css_hash: str, proj_colo
         tags.append(f'<script defer src="/{PROJ_COLORS_NAME}?v={proj_colors_hash}"></script>')
     if sidebar_power_hash:
         tags.append(f'<script defer src="/{SIDEBAR_POWER_NAME}?v={sidebar_power_hash}"></script>')
+    if picker_js_hash:
+        tags.append(f'<script defer src="/{PICKER_JS_NAME}?v={picker_js_hash}"></script>')
     tag_block = "\n  ".join(tags)
     if "</body>" in html:
         return html.replace("</body>", f"  {tag_block}\n</body>", 1)
@@ -221,6 +227,10 @@ def sync_once(force: bool = False) -> str:
             atomic_write_bytes(TARGET_DIR / PICKER_CSS_NAME, PICKER_CSS_SRC.read_bytes())
             current_files.add(PICKER_CSS_NAME)
 
+        if PICKER_JS_SRC.exists():
+            atomic_write_bytes(TARGET_DIR / PICKER_JS_NAME, PICKER_JS_SRC.read_bytes())
+            current_files.add(PICKER_JS_NAME)
+
         # 2. Extract and patch index.html LAST so DesktopCustomFrontend reloads after all assets exist
         asar_f.seek(base_offset + int(index_entry["offset"]))
         index_html = asar_f.read(int(index_entry["size"])).decode("utf-8")
@@ -230,6 +240,7 @@ def sync_once(force: bool = False) -> str:
             stamp["pickerCssSha256"][:12],
             stamp["projColorsSha256"][:12],
             stamp["sidebarPowerSha256"][:12],
+            stamp["pickerJsSha256"][:12],
         )
         atomic_write_bytes(TARGET_DIR / "index.html", patched_html.encode("utf-8"))
 
