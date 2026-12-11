@@ -36,6 +36,7 @@
     laptop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>`,
     macMini: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>`,
     check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
+    clock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
     close: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`
   };
 
@@ -58,6 +59,9 @@
   let cachedContextMenuRef = null;
   let cachedOnSettle = null;
   let cachedSettleRef = null;
+  let cachedOnSnooze = null;
+  let cachedSnoozeRef = null;
+  let activeSnoozeMenu = null;
   const optimisticSettledUntil = new Map();
 
   // Exact T3 Code built-in provider icons as fallback when a provider has no visible row to clone yet
@@ -936,7 +940,7 @@
               }
             }
           } else if (ms && typeof ms === 'object') {
-            if (typeof ms.current === 'function' && (!cachedContextMenuRef || !cachedSettleRef)) {
+            if (typeof ms.current === 'function' && (!cachedContextMenuRef || !cachedSettleRef || !cachedSnoozeRef)) {
               try {
                 const src = Function.prototype.toString.call(ms.current);
                 if (!cachedContextMenuRef && src.includes('contextMenu.show') && src.includes('snooze:')) {
@@ -947,6 +951,9 @@
                   (src.includes('Failed to settle thread') || (src.includes('coSettlingKeys') && src.includes('settle')))
                 ) {
                   cachedSettleRef = ms;
+                }
+                if (!cachedSnoozeRef && src.includes('Failed to snooze thread')) {
+                  cachedSnoozeRef = ms;
                 }
               } catch {}
             }
@@ -1089,6 +1096,9 @@
             }
             if (typeof p.onSettle === 'function') {
               cachedOnSettle = p.onSettle;
+            }
+            if (typeof p.onSnooze === 'function') {
+              cachedOnSnooze = p.onSnooze;
             }
             captureRowIcons(row, p.thread);
             const navParent = row.getAttribute('data-sidebar-parent') || '';
@@ -1308,6 +1318,295 @@
       lastUnreadSignature = '';
       scheduleSync();
     }, 900);
+  }
+
+  function findNativeSnoozeHandler(sidebarEl) {
+    if (typeof cachedOnSnooze === 'function') return cachedOnSnooze;
+    if (cachedSnoozeRef && typeof cachedSnoozeRef.current === 'function') return cachedSnoozeRef.current;
+    if (!sidebarEl) return null;
+
+    for (const row of sidebarEl.querySelectorAll('[data-sidebar-row]')) {
+      let cur = getFiber(row);
+      for (let i = 0; i < 16 && cur; i++) {
+        const p = cur.memoizedProps;
+        if (p && typeof p.onSnooze === 'function') {
+          cachedOnSnooze = p.onSnooze;
+          return cachedOnSnooze;
+        }
+        cur = cur.return;
+      }
+    }
+
+    const contentEl = sidebarEl.querySelector('[data-sidebar="content"]') || sidebarEl;
+    let f = getFiber(contentEl);
+    for (let depth = 0; depth < 24 && f; depth++) {
+      let hook = f.memoizedState;
+      let steps = 0;
+      while (hook && steps++ < 180) {
+        const ms = hook.memoizedState;
+        if (ms && typeof ms === 'object' && typeof ms.current === 'function') {
+          try {
+            const src = Function.prototype.toString.call(ms.current);
+            if (src.includes('Failed to snooze thread')) {
+              cachedSnoozeRef = ms;
+              return ms.current;
+            }
+          } catch {}
+        }
+        hook = hook.next;
+      }
+      const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
+      if (Array.isArray(mcData)) {
+        for (const chunk of mcData) {
+          if (!Array.isArray(chunk)) continue;
+          for (let j = 0; j < chunk.length; j++) {
+            const slot = chunk[j];
+            if (typeof slot === 'function') {
+              try {
+                const src = Function.prototype.toString.call(slot);
+                if (src.includes('Failed to snooze thread')) {
+                  cachedOnSnooze = slot;
+                  return slot;
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+      f = f.return;
+    }
+    return null;
+  }
+
+  function snoozeThreadNative(thread, snoozedUntilIso, sidebarEl) {
+    if (!thread || !snoozedUntilIso) return;
+    const key = threadKey(thread);
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    const handler = findNativeSnoozeHandler(sidebarEl);
+
+    optimisticSettledUntil.set(key, Date.now() + 4500);
+    if (localUnreadMap.delete(key)) persistLocalUnread();
+    if (pinnedUnreadKey === key) pinnedUnreadKey = null;
+    dismissDonePopup(key);
+
+    if (handler) {
+      try {
+        handler(ref, { snoozedUntil: snoozedUntilIso });
+      } catch (err) {
+        console.error('[t3-sidebar-power] snooze error:', err);
+        optimisticSettledUntil.delete(key);
+      }
+    } else {
+      optimisticSettledUntil.delete(key);
+    }
+
+    lastWorkSignature = '';
+    lastUnreadSignature = '';
+    scheduleSync();
+    setTimeout(() => {
+      lastWorkSignature = '';
+      lastUnreadSignature = '';
+      scheduleSync();
+    }, 300);
+    setTimeout(() => {
+      lastWorkSignature = '';
+      lastUnreadSignature = '';
+      scheduleSync();
+    }, 900);
+  }
+
+  function buildNativeSnoozePresets() {
+    const now = new Date();
+    const fmtTime = (d) =>
+      d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const fmtDayTime = (d) =>
+      `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${fmtTime(d)}`;
+
+    const items = [];
+    const addAfter = (mins, label) => {
+      const d = new Date(now.getTime() + mins * 60000);
+      d.setSeconds(0, 0);
+      const sameDay = d.toDateString() === now.toDateString();
+      items.push({
+        id: `after:${mins}`,
+        label,
+        whenLabel: sameDay ? fmtTime(d) : fmtDayTime(d),
+        snoozedUntil: d.toISOString(),
+        ms: d.getTime()
+      });
+    };
+
+    addAfter(60, 'In 1 hour');
+    addAfter(180, 'In 3 hours');
+
+    // This evening (18:00 today, if still ahead)
+    const eve = new Date(now);
+    eve.setHours(18, 0, 0, 0);
+    if (eve.getTime() > now.getTime() + 60000) {
+      items.push({
+        id: 'at:today:18:00',
+        label: 'This evening',
+        whenLabel: fmtTime(eve),
+        snoozedUntil: eve.toISOString(),
+        ms: eve.getTime()
+      });
+    }
+
+    // Tomorrow 9:00 AM
+    const tmr = new Date(now);
+    tmr.setDate(tmr.getDate() + 1);
+    tmr.setHours(9, 0, 0, 0);
+    items.push({
+      id: 'at:tomorrow:09:00',
+      label: 'Tomorrow',
+      whenLabel: fmtTime(tmr),
+      snoozedUntil: tmr.toISOString(),
+      ms: tmr.getTime()
+    });
+
+    // Next week (Monday 9:00 AM)
+    const mon = new Date(now);
+    const daysToMon = (8 - mon.getDay()) % 7 || 7;
+    mon.setDate(mon.getDate() + daysToMon);
+    mon.setHours(9, 0, 0, 0);
+    items.push({
+      id: 'at:monday:09:00',
+      label: 'Next week',
+      whenLabel: fmtDayTime(mon),
+      snoozedUntil: mon.toISOString(),
+      ms: mon.getTime()
+    });
+
+    items.sort((a, b) => a.ms - b.ms);
+    const seenMin = new Set();
+    const deduped = [];
+    for (const it of items) {
+      const m = Math.floor(it.ms / 60000);
+      if (seenMin.has(m)) continue;
+      seenMin.add(m);
+      deduped.push(it);
+    }
+
+    deduped.push({
+      id: 'indefinite',
+      label: 'Indefinitely',
+      whenLabel: '',
+      snoozedUntil: '9999-12-31T23:59:59.000Z',
+      ms: Infinity
+    });
+    return deduped;
+  }
+
+  function closeSnoozeMenu() {
+    if (!activeSnoozeMenu) return;
+    const { menuEl, cardEl, onDocPointerDown, onKeyDown } = activeSnoozeMenu;
+    document.removeEventListener('pointerdown', onDocPointerDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    if (cardEl && cardEl.isConnected) cardEl.removeAttribute('data-snooze-open');
+    if (menuEl && menuEl.isConnected) menuEl.remove();
+    activeSnoozeMenu = null;
+  }
+
+  function openSnoozeMenu(thread, anchorBtn, cardEl, sidebarEl) {
+    if (activeSnoozeMenu && activeSnoozeMenu.anchorBtn === anchorBtn) {
+      closeSnoozeMenu();
+      return;
+    }
+    closeSnoozeMenu();
+
+    const presets = buildNativeSnoozePresets();
+    const menuEl = document.createElement('div');
+    menuEl.className = 't3-sg-snooze-menu';
+    menuEl.setAttribute('role', 'menu');
+    menuEl.innerHTML = `
+      ${presets
+        .map(
+          (p) => `
+        <button type="button" class="t3-sg-snooze-item" role="menuitem" data-snooze-until="${escapeHtml(p.snoozedUntil)}">
+          <span>${escapeHtml(p.label)}</span>
+          ${p.whenLabel ? `<span class="t3-sg-snooze-when">${escapeHtml(p.whenLabel)}</span>` : ''}
+        </button>
+      `
+        )
+        .join('')}
+      <div class="t3-sg-snooze-sep"></div>
+      <button type="button" class="t3-sg-snooze-item" role="menuitem" data-snooze-custom="1">
+        <span>Custom…</span>
+      </button>
+      <div class="t3-sg-snooze-custom-row" data-custom-row="1" hidden>
+        <input type="datetime-local" class="t3-sg-snooze-dt" />
+        <button type="button" class="t3-sg-snooze-go">Snooze</button>
+      </div>
+    `;
+
+    document.body.appendChild(menuEl);
+    const rect = anchorBtn.getBoundingClientRect();
+    const mw = menuEl.offsetWidth || 205;
+    const mh = menuEl.offsetHeight || 220;
+    let left = Math.min(window.innerWidth - mw - 10, Math.max(8, rect.right - mw));
+    let top = rect.bottom + 5;
+    if (top + mh > window.innerHeight - 10) {
+      top = Math.max(8, rect.top - mh - 5);
+    }
+    menuEl.style.left = `${Math.round(left)}px`;
+    menuEl.style.top = `${Math.round(top)}px`;
+
+    if (cardEl) cardEl.setAttribute('data-snooze-open', '1');
+
+    for (const itemBtn of menuEl.querySelectorAll('[data-snooze-until]')) {
+      itemBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const until = itemBtn.getAttribute('data-snooze-until');
+        closeSnoozeMenu();
+        if (until) snoozeThreadNative(thread, until, sidebarEl);
+      });
+    }
+
+    const customBtn = menuEl.querySelector('[data-snooze-custom="1"]');
+    const customRow = menuEl.querySelector('[data-custom-row="1"]');
+    const dtInput = menuEl.querySelector('.t3-sg-snooze-dt');
+    const goBtn = menuEl.querySelector('.t3-sg-snooze-go');
+    if (customBtn && customRow && dtInput && goBtn) {
+      customBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        customBtn.hidden = true;
+        customRow.hidden = false;
+        const def = new Date(Date.now() + 2 * 3600000);
+        def.setSeconds(0, 0);
+        const pad = (n) => String(n).padStart(2, '0');
+        dtInput.value = `${def.getFullYear()}-${pad(def.getMonth() + 1)}-${pad(def.getDate())}T${pad(def.getHours())}:${pad(def.getMinutes())}`;
+        dtInput.focus();
+      });
+      const submitCustom = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const parsed = new Date(dtInput.value);
+        if (Number.isFinite(parsed.getTime()) && parsed.getTime() > Date.now()) {
+          closeSnoozeMenu();
+          snoozeThreadNative(thread, parsed.toISOString(), sidebarEl);
+        }
+      };
+      goBtn.addEventListener('click', submitCustom);
+      dtInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') submitCustom(ev);
+      });
+    }
+
+    const onDocPointerDown = (ev) => {
+      if (menuEl.contains(ev.target) || anchorBtn.contains(ev.target)) return;
+      closeSnoozeMenu();
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeSnoozeMenu();
+      }
+    };
+    document.addEventListener('pointerdown', onDocPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    activeSnoozeMenu = { menuEl, anchorBtn, cardEl, onDocPointerDown, onKeyDown };
   }
 
   function navigateToThread(thread, sidebarEl, opts) {
@@ -2124,7 +2423,7 @@
   height: 12px;
   flex-shrink: 0;
 }
-/* Native-style hover Settle button on Working, Unread & Unreplied cards */
+/* Native-style hover Snooze + Settle actions on Working, Unread & Unreplied cards */
 .t3-sg-status-slot {
   position: relative;
   display: inline-flex;
@@ -2139,16 +2438,26 @@
   gap: 6px;
   transition: opacity 110ms ease;
 }
-.t3-sg-settle-btn {
+.t3-sg-hover-actions {
   position: absolute;
   right: -4px;
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
+  gap: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.t3-sg-snooze-btn,
+.t3-sg-settle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 4px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 5.5px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -2159,9 +2468,12 @@
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.t3-sg-snooze-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+  flex-shrink: 0;
 }
 .t3-sg-settle-btn svg {
   width: 13px;
@@ -2169,20 +2481,110 @@
   flex-shrink: 0;
 }
 .t3-sg-card:hover .t3-sg-status-idle,
+.t3-sg-card[data-snooze-open="1"] .t3-sg-status-idle,
 .t3-sg-status-slot:focus-within .t3-sg-status-idle {
   opacity: 0;
   pointer-events: none;
 }
-.t3-sg-card:hover .t3-sg-settle-btn,
-.t3-sg-status-slot:focus-within .t3-sg-settle-btn {
+.t3-sg-card:hover .t3-sg-hover-actions,
+.t3-sg-card[data-snooze-open="1"] .t3-sg-hover-actions,
+.t3-sg-status-slot:focus-within .t3-sg-hover-actions {
   opacity: 1;
   pointer-events: auto;
 }
+.t3-sg-snooze-btn:hover,
+.t3-sg-snooze-btn:focus-visible,
+.t3-sg-card[data-snooze-open="1"] .t3-sg-snooze-btn,
 .t3-sg-settle-btn:hover,
 .t3-sg-settle-btn:focus-visible {
   color: var(--sidebar-foreground, #ffffff);
   background: rgba(255, 255, 255, 0.08);
   outline: none;
+}
+
+/* Native-styled Snooze popover menu */
+.t3-sg-snooze-menu {
+  position: fixed;
+  z-index: 99999;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--popover, #1e2938) 96%, #0f1722);
+  border: 1px solid var(--border, rgba(148, 178, 212, 0.28));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  animation: t3sgPopIn 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t3-sg-snooze-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--popover-foreground, #eef4fb);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+.t3-sg-snooze-item:hover,
+.t3-sg-snooze-item:focus-visible {
+  background: var(--accent-surface, rgba(148, 178, 212, 0.14));
+  outline: none;
+}
+.t3-sg-snooze-when {
+  font-size: 11px;
+  color: var(--muted-foreground, #8ea3bb);
+  font-variant-numeric: tabular-nums;
+}
+.t3-sg-snooze-sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--border, rgba(148, 178, 212, 0.2));
+}
+.t3-sg-snooze-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 4px 2px;
+}
+.t3-sg-snooze-custom-row[hidden] {
+  display: none;
+}
+.t3-sg-snooze-dt {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(148, 178, 212, 0.3));
+  background: rgba(10, 16, 24, 0.55);
+  color: var(--foreground, #eef4fb);
+  font-family: inherit;
+  font-size: 11px;
+  color-scheme: dark;
+}
+.t3-sg-snooze-go {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent, #5ea8e6);
+  color: #081c2e;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
 }
 .t3-sg-unread-title {
   display: inline-flex;
@@ -2948,7 +3350,10 @@ li[data-t3-sg-grp-pos="last"]::before {
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
                     <span class="t3-sg-status-slot">
                       <span class="t3-sg-status-idle">${renderStatusChipHtml(w.thread, w.status)}</span>
-                      <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(w.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                      <span class="t3-sg-hover-actions">
+                        <button type="button" class="t3-sg-snooze-btn" data-t3-sg-snooze-key="${escapeHtml(w.key)}" aria-label="Snooze thread" title="Snooze thread">${ICONS.clock}</button>
+                        <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(w.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                      </span>
                     </span>
                   </div>
                   <div class="t3-sg-title">${escapeHtml(w.thread.title || 'Untitled thread')}</div>
@@ -2995,6 +3400,14 @@ li[data-t3-sg-grp-pos="last"]::before {
     for (const btn of workDrawer.querySelectorAll('[data-t3-sg-work-key]')) {
       const key = btn.getAttribute('data-t3-sg-work-key');
       btn.addEventListener('click', (e) => {
+        const snoozeEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-snooze-key]') : null;
+        if (snoozeEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const found = workingThreads.find((w) => w.key === key);
+          if (found) openSnoozeMenu(found.thread, snoozeEl, btn, sidebarEl);
+          return;
+        }
         const settleEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-settle-key]') : null;
         if (settleEl) {
           e.preventDefault();
@@ -3012,7 +3425,7 @@ li[data-t3-sg-grp-pos="last"]::before {
         if (found) navigateToThread(found.thread, sidebarEl, { preserveScroll: true });
       });
       btn.addEventListener('keydown', (e) => {
-        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key]')) return;
+        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key], [data-t3-sg-snooze-key]')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           const found = workingThreads.find((w) => w.key === key);
@@ -3125,7 +3538,10 @@ li[data-t3-sg-grp-pos="last"]::before {
                         ${statusHtml}
                         ${rel ? `<span class="t3-sg-time">${escapeHtml(rel)}</span>` : ''}
                       </span>
-                      <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(u.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                      <span class="t3-sg-hover-actions">
+                        <button type="button" class="t3-sg-snooze-btn" data-t3-sg-snooze-key="${escapeHtml(u.key)}" aria-label="Snooze thread" title="Snooze thread">${ICONS.clock}</button>
+                        <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(u.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
+                      </span>
                     </span>
                   </div>
                   <div class="t3-sg-title">${escapeHtml(u.thread.title || 'Untitled thread')}</div>
@@ -3148,6 +3564,14 @@ li[data-t3-sg-grp-pos="last"]::before {
     for (const btn of drawer.querySelectorAll('[data-t3-sg-unread-key]')) {
       const key = btn.getAttribute('data-t3-sg-unread-key');
       btn.addEventListener('click', (e) => {
+        const snoozeEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-snooze-key]') : null;
+        if (snoozeEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const found = items.find((u) => u.key === key);
+          if (found) openSnoozeMenu(found.thread, snoozeEl, btn, sidebarEl);
+          return;
+        }
         const settleEl = e.target instanceof Element ? e.target.closest('[data-t3-sg-settle-key]') : null;
         if (settleEl) {
           e.preventDefault();
@@ -3171,7 +3595,7 @@ li[data-t3-sg-grp-pos="last"]::before {
         }
       });
       btn.addEventListener('keydown', (e) => {
-        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key]')) return;
+        if (e.target instanceof Element && e.target.closest('[data-t3-sg-settle-key], [data-t3-sg-snooze-key]')) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           const found = items.find((u) => u.key === key);
