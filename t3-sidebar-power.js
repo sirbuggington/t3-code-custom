@@ -1989,8 +1989,8 @@ li[data-t3-sg-grp-pos="last"]::before {
       pill.querySelector('[data-kind="group"]').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const wasUnread = unreadFilterOpen;
-        if (wasUnread) setUnreadFilterOpen(false);
+        if (unreadFilterOpen) setUnreadFilterOpen(false);
+        if (workingOpen) setWorkingOpen(false);
         const cur = e.currentTarget.getAttribute('data-grouped') === '1';
         toggleNativeGroupedMode(cur);
       });
