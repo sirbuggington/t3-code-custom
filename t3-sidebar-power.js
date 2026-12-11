@@ -3081,6 +3081,101 @@ li[data-t3-sg-grp-pos="last"]::before {
   border-bottom-width: 1.75px;
   border-bottom-left-radius: 5px;
 }
+
+/* Hover Reply Peek Popover (Option A, 1s hover delay on Unread / Unreplied cards) */
+#t3-sg-reply-peek {
+  position: fixed;
+  z-index: 9996;
+  width: 328px;
+  max-width: min(328px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--popover, #1e2a39) 95%, #0e1620);
+  border: 1px solid color-mix(in srgb, var(--border, #425874) 82%, rgba(255, 255, 255, 0.08));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--foreground, #eef4fb);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  transform: translateX(-5px);
+  visibility: hidden;
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 160ms;
+}
+#t3-sg-reply-peek[data-open="1"] {
+  opacity: 1;
+  transform: translateX(0);
+  visibility: visible;
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+}
+html:not(.dark) #t3-sg-reply-peek {
+  background: color-mix(in srgb, var(--popover, #ffffff) 96%, #f4f7fb);
+  border-color: color-mix(in srgb, var(--border, #cbd5e1) 85%, transparent);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+.t3-sg-peek-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground, #8ea3bb);
+}
+.t3-sg-peek-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3-sg-peek-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--t3sg-peek-c, #8ea3bb);
+}
+.t3-sg-peek-title strong {
+  color: var(--foreground, #dce8f5);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3-sg-peek-time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.t3-sg-peek-body {
+  font-size: 12px;
+  line-height: 1.48;
+  color: color-mix(in srgb, var(--foreground, #eef4fb) 88%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.t3-sg-peek-foot {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #7f95ae);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--border, #425874) 40%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  #t3-sg-reply-peek {
+    transition: none !important;
+    transform: none !important;
+  }
+}
 `;
     document.head.appendChild(style);
   }
@@ -3439,6 +3534,158 @@ li[data-t3-sg-grp-pos="last"]::before {
     }
   }
 
+  // --- Hover Reply Peek (Option A, 1s hover delay on Unread / Unreplied cards) ---
+  const PEEK_HOVER_DELAY_MS = 1000;
+  const latestUnreadPeekData = new Map();
+  let peekTimer = null;
+  let peekHoverKey = null;
+  let peekOpenKey = null;
+  let peekEl = null;
+
+  function cleanMarkdownForPeek(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    // Replace fenced code blocks with compact inline summary
+    s = s.replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, inner) => {
+      const oneLine = String(inner || '').replace(/\s+/g, ' ').trim();
+      return oneLine ? oneLine.slice(0, 80) : '[code]';
+    });
+    // Markdown links & images -> label
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    // Headings, blockquote markers, list bullets, emphasis, inline backticks
+    s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+    s = s.replace(/^\s*>\s?/gm, '');
+    s = s.replace(/^\s*[-*+]\s+/gm, '• ');
+    s = s.replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/(\*\*|__)(.*?)\1/g, '$2');
+    s = s.replace(/(^|\W)(\*|_)(?!\s)(.*?)(?<!\s)\2(?=\W|$)/g, '$1$3');
+    s = s.replace(/~~(.*?)~~/g, '$1');
+    // Collapse whitespace & newlines into crisp readable flow
+    s = s.replace(/\r?\n+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (s.length > 360) s = s.slice(0, 357).trimEnd() + '…';
+    return s;
+  }
+
+  function extractLatestReplyText(thread) {
+    if (!thread || typeof thread !== 'object') return '';
+    const lvm = thread.latestVisibleMessage;
+    if (lvm && typeof lvm === 'object' && typeof lvm.text === 'string' && lvm.text.trim()) {
+      if (!lvm.role || lvm.role === 'assistant') {
+        return cleanMarkdownForPeek(lvm.text);
+      }
+    }
+    if (Array.isArray(thread.messages) && thread.messages.length > 0) {
+      for (let i = thread.messages.length - 1; i >= Math.max(0, thread.messages.length - 8); i--) {
+        const m = thread.messages[i];
+        if (!m || m.role !== 'assistant') continue;
+        const txt = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
+        if (txt && txt.trim()) return cleanMarkdownForPeek(txt);
+      }
+    }
+    return '';
+  }
+
+  function formatPeekTime(ms) {
+    if (!ms || !Number.isFinite(ms)) return '';
+    const diff = Math.max(0, Date.now() - ms);
+    if (diff < 60000) return 'just now';
+    const rel = formatRelativeShort(ms);
+    return rel ? `${rel} ago` : '';
+  }
+
+  function ensurePeekEl() {
+    if (peekEl && peekEl.isConnected) return peekEl;
+    peekEl = document.getElementById('t3-sg-reply-peek');
+    if (!peekEl) {
+      peekEl = document.createElement('div');
+      peekEl.id = 't3-sg-reply-peek';
+      peekEl.setAttribute('role', 'tooltip');
+      peekEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(peekEl);
+    }
+    return peekEl;
+  }
+
+  function clearPeekTimer() {
+    if (peekTimer !== null) {
+      window.clearTimeout(peekTimer);
+      peekTimer = null;
+    }
+  }
+
+  function hideReplyPeek(keepHoverKey) {
+    clearPeekTimer();
+    if (!keepHoverKey) peekHoverKey = null;
+    peekOpenKey = null;
+    if (peekEl && peekEl.isConnected) {
+      peekEl.setAttribute('data-open', '0');
+      peekEl.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function findLiveUnreadCard(key) {
+    const cards = document.querySelectorAll('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]');
+    for (const c of cards) {
+      if (c.getAttribute('data-t3-sg-unread-key') === key) return c;
+    }
+    return null;
+  }
+
+  function showReplyPeek(key) {
+    if (peekHoverKey !== key) return;
+    if (!document.hasFocus()) return;
+    if (document.querySelector('.t3-sg-snooze-menu, [role="menu"]')) return;
+
+    const card = findLiveUnreadCard(key);
+    if (!card || !card.isConnected) return;
+    if (card.getAttribute('data-snooze-open') === '1') return;
+    try {
+      if (!card.matches(':hover')) return;
+    } catch {}
+
+    const info = latestUnreadPeekData.get(key);
+    if (!info || !info.body) return;
+
+    const sidebarEl = card.closest('[data-app-sidebar]') || document.querySelector('[data-app-sidebar]');
+    if (!sidebarEl) return;
+
+    const el = ensurePeekEl();
+    const dotHtml = info.projColor
+      ? `<span class="t3-sg-peek-dot" style="--t3sg-peek-c:${escapeHtml(info.projColor)}"></span>`
+      : '';
+    const hdrText = `${info.projName || 'Thread'} · Latest reply`;
+    const timeText = formatPeekTime(info.lastMsgMs);
+
+    el.innerHTML = `
+      <div class="t3-sg-peek-hdr">
+        <span class="t3-sg-peek-title">${dotHtml}<strong>${escapeHtml(hdrText)}</strong></span>
+        ${timeText ? `<span class="t3-sg-peek-time">${escapeHtml(timeText)}</span>` : ''}
+      </div>
+      <div class="t3-sg-peek-body">${escapeHtml(info.body)}</div>
+      <div class="t3-sg-peek-foot">
+        <span>Click thread to open</span>
+        <span>Settle or Snooze on card</span>
+      </div>
+    `;
+
+    const sRect = sidebarEl.getBoundingClientRect();
+    const cRect = card.getBoundingClientRect();
+    const popW = Math.min(328, Math.max(220, window.innerWidth - sRect.right - 20));
+    el.style.width = `${popW}px`;
+    const left = Math.min(window.innerWidth - popW - 12, Math.max(12, Math.round(sRect.right + 8)));
+    el.style.left = `${left}px`;
+
+    // Measure height cleanly before clamping vertical position
+    const popH = el.offsetHeight || 116;
+    const top = Math.max(12, Math.min(window.innerHeight - popH - 12, Math.round(cRect.top - 4)));
+    el.style.top = `${top}px`;
+
+    el.setAttribute('data-open', '1');
+    el.setAttribute('aria-hidden', 'false');
+    peekOpenKey = key;
+  }
+
   function renderUnreadView(
     unreadHost,
     unreadItems,
@@ -3454,6 +3701,8 @@ li[data-t3-sg-grp-pos="last"]::before {
     if (!unreadHost) return;
     let drawer = unreadHost.querySelector('[data-t3-sg-unread-drawer="1"]');
     if (!showFilter) {
+      hideReplyPeek(false);
+      latestUnreadPeekData.clear();
       if (wasUnreadRenderedOpen) {
         wasUnreadRenderedOpen = false;
         lastRenderedUnreadMode = null;
@@ -3468,6 +3717,23 @@ li[data-t3-sg-grp-pos="last"]::before {
     const mode = unreadSubMode; // 'unread' | 'unreplied'
     const items = mode === 'unreplied' ? unrepliedItems : unreadItems;
     const unrepliedCount = unrepliedItems.length;
+
+    // Keep live hover-peek reply text map fresh even when card list signature didn't change
+    latestUnreadPeekData.clear();
+    for (const u of items) {
+      const body = extractLatestReplyText(u.thread);
+      if (body) {
+        latestUnreadPeekData.set(u.key, {
+          projName: u.projInfo && u.projInfo.name ? u.projInfo.name : 'No project',
+          projColor: u.projInfo && u.projInfo.color ? u.projInfo.color : '',
+          lastMsgMs: u.lastMsgMs || 0,
+          body
+        });
+      }
+    }
+    if (peekOpenKey && !latestUnreadPeekData.has(peekOpenKey)) {
+      hideReplyPeek(false);
+    }
 
     const minuteBucket = Math.floor(Date.now() / 60000);
     const sig = `${mode}|${minuteBucket}|${trueUnreadCount}|${unrepliedCount}|` + items
@@ -3484,6 +3750,7 @@ li[data-t3-sg-grp-pos="last"]::before {
 
     const isFreshUnreadOpen = !wasUnreadRenderedOpen;
     const isSubmodeSwap = wasUnreadRenderedOpen && lastRenderedUnreadMode !== mode;
+    if (isSubmodeSwap) hideReplyPeek(false);
     const swapDir = isFreshUnreadOpen || isSubmodeSwap ? pendingSwapDir : 'none';
     if (swapDir === 'to-unread' || swapDir === 'to-unreplied' || swapDir === 'to-unread-sub') {
       pendingSwapDir = 'none';
@@ -4431,11 +4698,53 @@ li[data-t3-sg-grp-pos="last"]::before {
     window.addEventListener('popstate', scheduleSync);
     window.addEventListener('hashchange', scheduleSync);
     document.addEventListener('pointerdown', (e) => {
+      hideReplyPeek(true);
       const target = e.target;
       if (target instanceof Element && !target.closest('[data-app-sidebar]')) {
         composerFocusGen++;
       }
     }, true);
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || e.buttons !== 0) return;
+      const target = e.target;
+      const card =
+        target instanceof Element
+          ? target.closest('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]')
+          : null;
+      if (!card) return;
+      const key = card.getAttribute('data-t3-sg-unread-key');
+      if (!key || key === peekHoverKey) return;
+      hideReplyPeek(false);
+      if (!latestUnreadPeekData.has(key)) return;
+      peekHoverKey = key;
+      peekTimer = window.setTimeout(() => {
+        peekTimer = null;
+        showReplyPeek(key);
+      }, PEEK_HOVER_DELAY_MS);
+    }, true);
+    document.addEventListener('pointerout', (e) => {
+      if (!peekHoverKey) return;
+      const target = e.target;
+      const fromCard =
+        target instanceof Element
+          ? target.closest('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]')
+          : null;
+      if (!fromCard) return;
+      const related = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+      if (related && fromCard.contains(related)) return;
+      hideReplyPeek(false);
+    }, true);
+    document.addEventListener('contextmenu', () => hideReplyPeek(true), true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideReplyPeek(true);
+    }, true);
+    document.addEventListener('scroll', () => {
+      if (peekOpenKey || peekTimer !== null) hideReplyPeek(false);
+    }, true);
+    window.addEventListener('blur', () => hideReplyPeek(false));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) hideReplyPeek(false);
+    });
     document.addEventListener('click', (e) => {
       const target = e.target;
       if (target instanceof Element && target.closest('[data-app-sidebar] [data-sidebar-row]')) {

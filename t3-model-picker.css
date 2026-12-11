@@ -27,7 +27,7 @@
 
 /* Transparent popover shell for two stacked floating cards */
 [data-slot="popover-popup"]:has([data-model-picker-content]):has([data-model-picker-effort]) {
-  width: 360px !important;
+  width: 374px !important;
   max-width: calc(100vw - 1.5rem) !important;
   height: auto !important;
   background: transparent !important;
@@ -83,9 +83,9 @@ div:has(> [data-model-picker-effort]) > [data-model-picker-content] {
   flex: 0 0 auto !important;
   width: 100% !important;
   max-width: 100% !important;
-  height: min(304px, calc(var(--available-height, 600px) - 130px)) !important;
-  min-height: 220px !important;
-  max-height: 324px !important;
+  height: min(344px, calc(var(--available-height, 600px) - 130px)) !important;
+  min-height: 230px !important;
+  max-height: 364px !important;
   background: var(--mp-card-bg) !important;
   border: 1px solid var(--mp-card-border) !important;
   border-radius: 14px !important;
@@ -325,4 +325,125 @@ div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div [
 [data-model-picker-effort] [data-effort-row][aria-label^="Cyber Access:" i],
 [data-model-picker-effort] div:has(> [data-effort-row][aria-label^="Cyber Access:" i]):not(:has([data-effort-row]:not([aria-label^="Cyber Access:" i]))) {
   display: none !important;
+}
+
+/* ==========================================================================
+   Live Weekly Quota % in Model Picker (Option A: % under each rail icon + header)
+   ========================================================================== */
+[data-model-picker-content] [data-model-picker-sidebar] {
+  width: 52px !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-selected-indicator="true"] {
+  right: 2px !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider="favorites"] button {
+  aspect-ratio: auto !important;
+  height: 32px !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider]:not([data-model-picker-provider="favorites"]) button {
+  aspect-ratio: auto !important;
+  min-height: 43px !important;
+  padding: 5px 2px 4px !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-pct]::after {
+  content: attr(data-t3-mp-pct);
+  display: block;
+  font-size: 9.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  padding-top: 1px;
+  color: color-mix(in srgb, var(--foreground) 66%, transparent);
+  transition: color 120ms ease, opacity 120ms ease;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[aria-pressed="true"][data-t3-mp-pct]::after,
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button:hover[data-t3-mp-pct]::after {
+  color: color-mix(in srgb, var(--foreground) 92%, transparent);
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-tier="low"]::after {
+  color: #fbbf24 !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-tier="zero"]::after {
+  color: #f87171 !important;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-empty="1"] {
+  opacity: 0.52;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-empty="1"]:hover,
+[data-model-picker-content] [data-model-picker-sidebar] [data-model-picker-provider] button[data-t3-mp-empty="1"][aria-pressed="true"] {
+  opacity: 0.92;
+}
+
+/* Selected Account Quota Header Strip in Right Models Column */
+.t3-mp-acct-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 6px 2px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--background) 48%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  font-size: 11px;
+  line-height: 1.25;
+  flex-shrink: 0;
+  user-select: none;
+}
+.t3-mp-acct-bar[hidden] {
+  display: none !important;
+}
+.t3-mp-acct-name {
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.t3-mp-acct-quota {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.t3-mp-acct-val {
+  font-weight: 680;
+  color: var(--foreground);
+}
+.t3-mp-acct-val[data-tier="low"] {
+  color: #fbbf24;
+}
+.t3-mp-acct-val[data-tier="zero"] {
+  color: #f87171;
+}
+.t3-mp-acct-reset {
+  color: var(--muted-foreground);
+  opacity: 0.85;
+  font-size: 10.5px;
+}
+.t3-mp-acct-5h {
+  margin-left: 3px;
+  padding: 1px 4.5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.t3-mp-acct-5h[data-tier="low"] {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.32);
+}
+.t3-mp-acct-5h[data-tier="zero"] {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.36);
 }
