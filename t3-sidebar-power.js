@@ -107,6 +107,16 @@
   let lastAutoFocusThreadKey = null;
   let composerFocusGen = 0;
 
+  // Animation state (prevents re-animating on background 1.5s syncs, enables smooth open/close & tab swaps)
+  let workCloseTimer = null;
+  let listEnterTimer = null;
+  let wasWorkingRenderedOpen = false;
+  let wasUnreadRenderedOpen = false;
+  const prevRenderedWorkKeys = new Set();
+  const prevRenderedUnreadKeys = new Set();
+  let pendingSwapDir = 'none'; // 'to-unread' | 'to-working' | 'none'
+  let lastPillThumb = { visible: false, kind: null, left: -1, width: -1 };
+
   function persistLocalUnread() {
     try {
       const obj = {};
@@ -116,10 +126,21 @@
   }
 
   function setWorkingOpen(val) {
-    workingOpen = !!val;
+    const next = !!val;
+    const wasUnread = unreadFilterOpen;
+    workingOpen = next;
     if (workingOpen) {
+      if (wasUnread) {
+        pendingSwapDir = 'to-working';
+        wasWorkingRenderedOpen = false;
+        prevRenderedWorkKeys.clear();
+      }
       unreadFilterOpen = false;
       pinnedUnreadKey = null;
+      if (workCloseTimer) {
+        clearTimeout(workCloseTimer);
+        workCloseTimer = null;
+      }
     }
     try {
       sessionStorage.setItem(WORK_OPEN_KEY, workingOpen ? '1' : '0');
@@ -131,13 +152,37 @@
   }
 
   function setUnreadFilterOpen(val) {
-    unreadFilterOpen = !!val;
+    const next = !!val;
+    if (next && !unreadFilterOpen) {
+      pendingSwapDir = workingOpen ? 'to-unread' : 'none';
+      // Ensure Working animates cleanly if we later swap back from Unread -> Working
+      wasWorkingRenderedOpen = false;
+      prevRenderedWorkKeys.clear();
+    }
+    unreadFilterOpen = next;
     if (!unreadFilterOpen) pinnedUnreadKey = null;
     try {
       sessionStorage.setItem(UNREAD_OPEN_KEY, unreadFilterOpen ? '1' : '0');
     } catch {}
     lastUnreadSignature = '';
+    lastWorkSignature = '';
     scheduleSync();
+  }
+
+  function pulseNativeListEnter(sidebarEl) {
+    const ul = sidebarEl && sidebarEl.querySelector('[data-sidebar="content"] ul[role="presentation"]');
+    if (!ul) return;
+    if (listEnterTimer) {
+      clearTimeout(listEnterTimer);
+      listEnterTimer = null;
+    }
+    ul.removeAttribute('data-t3-sg-list-enter');
+    void ul.offsetWidth;
+    ul.setAttribute('data-t3-sg-list-enter', '1');
+    listEnterTimer = window.setTimeout(() => {
+      ul.removeAttribute('data-t3-sg-list-enter');
+      listEnterTimer = null;
+    }, 240);
   }
 
   function slug(str) {
@@ -263,6 +308,10 @@
       }
     } catch (err) {
       console.error('[t3-sidebar-power] Failed toggling grouped projects:', err);
+    }
+    const sb = document.querySelector('[data-app-sidebar]');
+    if (sb) {
+      requestAnimationFrame(() => pulseNativeListEnter(sb));
     }
     scheduleSync();
   }
@@ -1500,9 +1549,13 @@
     return `${subHtml}<span class="t3-sg-status t3-sg-st-${tone}">${icon}<span>${escapeHtml(label)}</span>${timerHtml}</span>`;
   }
 
-  function renderCardStyleAttr(color) {
-    if (!color) return '';
-    return `style="--t3sg-c:${color.hex};--t3sg-rgb:${color.rgb};"`;
+  function renderCardStyleAttr(color, staggerIdx) {
+    const parts = [];
+    if (color) parts.push(`--t3sg-c:${color.hex};--t3sg-rgb:${color.rgb};`);
+    if (typeof staggerIdx === 'number' && staggerIdx >= 0) {
+      parts.push(`--t3sg-delay:${Math.min(staggerIdx, 7) * 26}ms;`);
+    }
+    return parts.length ? `style="${parts.join('')}"` : '';
   }
 
   // --- CSS Injection ---
@@ -1516,8 +1569,9 @@
   display: none !important;
 }
 
-/* Fused Top Pill ([ ● Unread | ▤ Group | ● Working ]) */
+/* Fused Top Pill ([ ▤/📁 Group | ● Unread | ● Working ]) with sliding highlight thumb */
 [data-t3-sg-pill="1"] {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 28px;
@@ -1529,7 +1583,47 @@
   border: 1px solid var(--sidebar-border, rgba(148, 178, 212, 0.22));
   flex-shrink: 0;
 }
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  height: 22px;
+  width: var(--t3sg-tw, 26px);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translate3d(var(--t3sg-tx, 2px), 0, 0) scale(0.92);
+  transform-origin: center;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 170ms ease,
+    background-color 220ms ease,
+    box-shadow 220ms ease;
+}
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-no-slide="1"] {
+  transition: opacity 170ms ease, background-color 180ms ease, box-shadow 180ms ease !important;
+}
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-visible="1"] {
+  opacity: 1;
+  transform: translate3d(var(--t3sg-tx, 2px), 0, 0) scale(1);
+}
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-tone="group"] {
+  background: var(--sidebar-row-active, rgba(148, 178, 212, 0.22));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-tone="unread"] {
+  background: rgba(52, 211, 153, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.38);
+}
+[data-t3-sg-pill="1"] .t3-sg-pill-thumb[data-tone="working"] {
+  background: rgba(56, 189, 248, 0.24);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36);
+}
 [data-t3-sg-pill="1"] .t3-sg-pbtn {
+  position: relative;
+  z-index: 1;
   height: 22px;
   padding: 0 6.5px;
   border: 0;
@@ -1546,24 +1640,26 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+  transition: background-color 160ms ease, color 180ms ease, transform 120ms ease;
 }
-[data-t3-sg-pill="1"] .t3-sg-pbtn:hover {
+[data-t3-sg-pill="1"] .t3-sg-pbtn:active {
+  transform: scale(0.95);
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn:hover:not([data-thumb-here="1"]) {
   color: var(--sidebar-foreground, #f2f7fd);
   background: var(--sidebar-row-hover, rgba(148, 178, 212, 0.12));
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="unread"] {
-  background: rgba(52, 211, 153, 0.22);
   color: #a7f3d0;
-  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.38);
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-unread="1"]:not([data-active="1"]) {
   color: #86efac;
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="group"] {
-  background: var(--sidebar-row-active, rgba(148, 178, 212, 0.22));
   color: var(--sidebar-foreground, #f4f8fd);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="group"]:not([data-thumb-here="1"]) {
+  background: color-mix(in srgb, var(--sidebar-row-active, rgba(148, 178, 212, 0.22)) 58%, transparent);
 }
 .t3-sg-morph {
   position: relative;
@@ -1595,18 +1691,22 @@
   transform: scale(0.58) rotate(14deg);
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-active="1"][data-kind="working"] {
-  background: rgba(56, 189, 248, 0.24);
   color: #cceeff;
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36);
 }
 [data-t3-sg-pill="1"] .t3-sg-pbtn[data-has-work="1"]:not([data-active="1"]) {
   color: #bde6ff;
 }
 [data-t3-sg-pill="1"] .t3-sg-pdiv {
+  position: relative;
+  z-index: 1;
   width: 1px;
   height: 14px;
   background: var(--sidebar-border, rgba(148, 178, 212, 0.20));
   flex-shrink: 0;
+  transition: opacity 180ms ease;
+}
+[data-t3-sg-pill="1"] .t3-sg-pdiv[data-muted="1"] {
+  opacity: 0.14;
 }
 
 .t3-sg-udot {
@@ -1719,14 +1819,31 @@
   color: #ffffff;
 }
 
-/* Collapsible Working section — scrolls naturally at top of sidebar list, full card width (zero horizontal shrink!) */
+/* Collapsible Working section — smooth grid-row expand/collapse + staggered thread cards (zero horizontal shrink!) */
 [data-t3-sg-work-host="1"] {
   order: -1;
   width: 100%;
   padding: 0 2px;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: 0;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-t3-sg-work-host="1"][data-open="1"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 6px;
 }
 [data-t3-sg-work-host="1"]:empty {
   display: none;
+}
+.t3-sg-work-collapse {
+  overflow: hidden;
+  min-height: 0;
 }
 
 /* Unread-Only Filter View (replaces normal list cleanly when toggled ON, includes collapsed folders) */
@@ -1750,6 +1867,12 @@
   border-radius: 10px;
   background: rgba(52, 211, 153, 0.055);
   border: 1px solid rgba(52, 211, 153, 0.22);
+}
+[data-t3-sg-unread-drawer="1"][data-enter="1"] {
+  animation: t3sgDrawerInY 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-t3-sg-unread-drawer="1"][data-enter="1"][data-swap-dir="to-unread"] {
+  animation: t3sgSwapFromRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .t3-sg-unread-title {
   display: inline-flex;
@@ -1802,10 +1925,73 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px max(0px, calc(var(--sidebar-content-inset, 8px) - 3px));
-  margin-bottom: 6px;
   border-radius: 10px;
   background: rgba(56, 189, 248, 0.055);
   border: 1px solid rgba(56, 189, 248, 0.22);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+[data-t3-sg-work-drawer="1"][data-enter="1"][data-swap-dir="to-working"] {
+  animation: t3sgSwapFromLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-t3-sg-work-drawer="1"][data-closing="1"] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+[data-t3-sg-work-drawer="1"][data-closing="1"] .t3-sg-card {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 140ms ease, transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+.t3-sg-card[data-enter="1"] {
+  animation: t3sgCardEnterY 220ms cubic-bezier(0.22, 1, 0.36, 1) var(--t3sg-delay, 0ms) both;
+}
+[data-swap-dir="to-unread"] .t3-sg-card[data-enter="1"] {
+  animation: t3sgCardEnterFromRight 220ms cubic-bezier(0.22, 1, 0.36, 1) var(--t3sg-delay, 0ms) both;
+}
+[data-swap-dir="to-working"] .t3-sg-card[data-enter="1"] {
+  animation: t3sgCardEnterFromLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) var(--t3sg-delay, 0ms) both;
+}
+[data-sidebar="content"] ul[role="presentation"][data-t3-sg-list-enter="1"] {
+  animation: t3sgListSwap 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes t3sgDrawerInY {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes t3sgSwapFromRight {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes t3sgSwapFromLeft {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes t3sgCardEnterY {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes t3sgCardEnterFromRight {
+  from { opacity: 0; transform: translateX(-7px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes t3sgCardEnterFromLeft {
+  from { opacity: 0; transform: translateX(7px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes t3sgListSwap {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-t3-sg-pill="1"] .t3-sg-pill-thumb,
+  [data-t3-sg-work-host="1"],
+  [data-t3-sg-work-drawer="1"],
+  [data-t3-sg-unread-drawer="1"],
+  .t3-sg-card[data-enter="1"],
+  [data-sidebar="content"] ul[role="presentation"][data-t3-sg-list-enter="1"] {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 .t3-sg-work-hdr {
   display: flex;
@@ -2211,15 +2397,16 @@ li[data-t3-sg-grp-pos="last"]::before {
       pill = document.createElement('div');
       pill.setAttribute('data-t3-sg-pill', '1');
       pill.innerHTML = `
+        <span class="t3-sg-pill-thumb" data-t3-sg-pill-thumb="1" aria-hidden="true"></span>
         <button type="button" class="t3-sg-pbtn" data-kind="group" aria-label="Toggle grouped by project">
           <span class="t3-sg-morph" aria-hidden="true">${ICONS.recent}${ICONS.folder}</span>
         </button>
-        <span class="t3-sg-pdiv" aria-hidden="true"></span>
+        <span class="t3-sg-pdiv" data-div="1" aria-hidden="true"></span>
         <button type="button" class="t3-sg-pbtn" data-kind="unread" aria-label="Show only unread threads">
           <span class="t3-sg-udot" aria-hidden="true"></span>
           <span data-t3-sg-unread-count="1">0</span>
         </button>
-        <span class="t3-sg-pdiv" aria-hidden="true"></span>
+        <span class="t3-sg-pdiv" data-div="2" aria-hidden="true"></span>
         <button type="button" class="t3-sg-pbtn" data-kind="working" aria-label="Show or hide working threads">
           <span class="t3-sg-dot" aria-hidden="true"></span>
           <span data-t3-sg-work-count="1">0</span>
@@ -2348,13 +2535,44 @@ li[data-t3-sg-grp-pos="last"]::before {
       }
     }
 
-    // 2. Render Collapsible Working section inside scrolling [data-sidebar="content"] (NO inner scroll box!)
+    // 2. Render Collapsible Working section inside scrolling [data-sidebar="content"] (smooth grid expand/collapse!)
     if (!workHost) return;
-    let workDrawer = workHost.querySelector('[data-t3-sg-work-drawer="1"]');
-    if (!workingOpen) {
-      if (workDrawer) workDrawer.remove();
-      lastWorkSignature = '';
+    let workWrap = workHost.querySelector(':scope > .t3-sg-work-collapse');
+    let workDrawer = workWrap ? workWrap.querySelector('[data-t3-sg-work-drawer="1"]') : null;
+    if (!workingOpen || unreadFilterOpen) {
+      if (!workingOpen && wasWorkingRenderedOpen && workDrawer) {
+        wasWorkingRenderedOpen = false;
+        prevRenderedWorkKeys.clear();
+        lastWorkSignature = '';
+        setAttrIfDiff(workHost, 'data-open', '0');
+        setAttrIfDiff(workDrawer, 'data-closing', '1');
+        if (workCloseTimer) clearTimeout(workCloseTimer);
+        workCloseTimer = window.setTimeout(() => {
+          workCloseTimer = null;
+          if (!workingOpen) {
+            const w = workHost.querySelector(':scope > .t3-sg-work-collapse');
+            if (w) w.remove();
+          }
+        }, 260);
+      } else if (unreadFilterOpen) {
+        if (workCloseTimer) {
+          clearTimeout(workCloseTimer);
+          workCloseTimer = null;
+        }
+        setAttrIfDiff(workHost, 'data-open', '0');
+        if (workWrap) workWrap.remove();
+        lastWorkSignature = '';
+      } else if (!workCloseTimer) {
+        setAttrIfDiff(workHost, 'data-open', '0');
+        if (workWrap) workWrap.remove();
+        lastWorkSignature = '';
+      }
       return;
+    }
+
+    if (workCloseTimer) {
+      clearTimeout(workCloseTimer);
+      workCloseTimer = null;
     }
 
     const workSig = workingThreads
@@ -2368,15 +2586,28 @@ li[data-t3-sg-grp-pos="last"]::before {
         return `${w.key}:${w.status}:${goalAct}:${subCount}:${timerStart}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
       })
       .join('|');
-    if (workDrawer && workSig === lastWorkSignature) return;
+    if (workDrawer && wasWorkingRenderedOpen && workSig === lastWorkSignature) return;
     lastWorkSignature = workSig;
 
+    const isFreshWorkOpen = !wasWorkingRenderedOpen;
+    const swapDir = isFreshWorkOpen ? pendingSwapDir : 'none';
+    if (isFreshWorkOpen && pendingSwapDir === 'to-working') pendingSwapDir = 'none';
+
+    if (!workWrap) {
+      workWrap = document.createElement('div');
+      workWrap.className = 't3-sg-work-collapse';
+      workHost.appendChild(workWrap);
+    }
     if (!workDrawer) {
       workDrawer = document.createElement('div');
       workDrawer.setAttribute('data-t3-sg-work-drawer', '1');
-      workHost.appendChild(workDrawer);
+      workWrap.appendChild(workDrawer);
     }
+    workDrawer.removeAttribute('data-closing');
+    setAttrIfDiff(workDrawer, 'data-enter', isFreshWorkOpen ? '1' : null);
+    setAttrIfDiff(workDrawer, 'data-swap-dir', swapDir !== 'none' ? swapDir : null);
 
+    let staggerCounter = 0;
     const cardsHtml =
       workingThreads.length === 0
         ? `<div class="t3-sg-work-empty">No threads currently working</div>`
@@ -2384,12 +2615,15 @@ li[data-t3-sg-grp-pos="last"]::before {
             .map((w) => {
               const pv = w.projInfo;
               const isAct = w.key === activeThreadKey;
+              const shouldAnimateCard = isFreshWorkOpen || !prevRenderedWorkKeys.has(w.key);
+              const idx = shouldAnimateCard ? staggerCounter++ : -1;
               return `
                 <button type="button" class="t3-sg-card"
                         data-t3-sg-work-key="${escapeHtml(w.key)}"
                         data-colored="${pv.color ? '1' : '0'}"
                         data-active="${isAct ? '1' : '0'}"
-                        ${renderCardStyleAttr(pv.color)}>
+                        ${shouldAnimateCard ? 'data-enter="1"' : ''}
+                        ${renderCardStyleAttr(pv.color, idx)}>
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
@@ -2415,6 +2649,18 @@ li[data-t3-sg-grp-pos="last"]::before {
       </div>
       ${cardsHtml}
     `;
+
+    prevRenderedWorkKeys.clear();
+    for (const w of workingThreads) prevRenderedWorkKeys.add(w.key);
+    wasWorkingRenderedOpen = true;
+
+    if (workHost.getAttribute('data-open') !== '1') {
+      if (isFreshWorkOpen) {
+        workHost.setAttribute('data-open', '0');
+        void workHost.offsetHeight;
+      }
+      workHost.setAttribute('data-open', '1');
+    }
 
     const hideBtn = workDrawer.querySelector('[data-t3-sg-hide-work="1"]');
     if (hideBtn) {
@@ -2448,6 +2694,11 @@ li[data-t3-sg-grp-pos="last"]::before {
     if (!unreadHost) return;
     let drawer = unreadHost.querySelector('[data-t3-sg-unread-drawer="1"]');
     if (!showUnreadOnly) {
+      if (wasUnreadRenderedOpen) {
+        wasUnreadRenderedOpen = false;
+        prevRenderedUnreadKeys.clear();
+        if (!workingOpen) pulseNativeListEnter(sidebarEl);
+      }
       if (drawer) drawer.remove();
       lastUnreadSignature = '';
       return;
@@ -2462,15 +2713,22 @@ li[data-t3-sg-grp-pos="last"]::before {
         return `${u.key}:${u.lastMsgMs}:${u.thread.title || ''}:${u.envLabel || ''}:${u.key === activeThreadKey ? 1 : 0}:${u.isPinnedOpen ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
       })
       .join('|');
-    if (drawer && sig === lastUnreadSignature) return;
+    if (drawer && wasUnreadRenderedOpen && sig === lastUnreadSignature) return;
     lastUnreadSignature = sig;
+
+    const isFreshUnreadOpen = !wasUnreadRenderedOpen;
+    const swapDir = isFreshUnreadOpen ? pendingSwapDir : 'none';
+    if (isFreshUnreadOpen && pendingSwapDir === 'to-unread') pendingSwapDir = 'none';
 
     if (!drawer) {
       drawer = document.createElement('div');
       drawer.setAttribute('data-t3-sg-unread-drawer', '1');
       unreadHost.appendChild(drawer);
     }
+    setAttrIfDiff(drawer, 'data-enter', isFreshUnreadOpen ? '1' : null);
+    setAttrIfDiff(drawer, 'data-swap-dir', swapDir !== 'none' ? swapDir : null);
 
+    let staggerCounter = 0;
     const cardsHtml =
       unreadItems.length === 0
         ? `<div class="t3-sg-work-empty">All caught up — no unread threads</div>`
@@ -2479,12 +2737,15 @@ li[data-t3-sg-grp-pos="last"]::before {
               const pv = u.projInfo;
               const isAct = u.key === activeThreadKey;
               const rel = formatRelativeShort(u.lastMsgMs);
+              const shouldAnimateCard = isFreshUnreadOpen || !prevRenderedUnreadKeys.has(u.key);
+              const idx = shouldAnimateCard ? staggerCounter++ : -1;
               return `
                 <button type="button" class="t3-sg-card"
                         data-t3-sg-unread-key="${escapeHtml(u.key)}"
                         data-colored="${pv.color ? '1' : '0'}"
                         data-active="${isAct ? '1' : '0'}"
-                        ${renderCardStyleAttr(pv.color)}>
+                        ${shouldAnimateCard ? 'data-enter="1"' : ''}
+                        ${renderCardStyleAttr(pv.color, idx)}>
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
@@ -2512,6 +2773,10 @@ li[data-t3-sg-grp-pos="last"]::before {
       ${cardsHtml}
     `;
 
+    prevRenderedUnreadKeys.clear();
+    for (const u of unreadItems) prevRenderedUnreadKeys.add(u.key);
+    wasUnreadRenderedOpen = true;
+
     const hideBtn = drawer.querySelector('[data-t3-sg-hide-unread="1"]');
     if (hideBtn) {
       hideBtn.addEventListener('click', (e) => {
@@ -2525,6 +2790,9 @@ li[data-t3-sg-grp-pos="last"]::before {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        for (const other of drawer.querySelectorAll('[data-t3-sg-unread-key]')) {
+          other.setAttribute('data-active', other === btn ? '1' : '0');
+        }
         const found = unreadItems.find((u) => u.key === key);
         if (found) {
           pinnedUnreadKey = found.key;
@@ -2722,11 +2990,64 @@ li[data-t3-sg-grp-pos="last"]::before {
       if (cnt && cnt.textContent !== String(workingThreads.length)) {
         cnt.textContent = String(workingThreads.length);
       }
+
+      // Position & glide the sliding highlight thumb across Group / Unread / Working
+      const thumb = mounts.pill.querySelector('[data-t3-sg-pill-thumb="1"]');
+      const div1 = mounts.pill.querySelector('[data-div="1"]');
+      const div2 = mounts.pill.querySelector('[data-div="2"]');
+      const thumbKind = unreadFilterOpen
+        ? 'unread'
+        : workingOpen
+        ? 'working'
+        : data.isGrouped
+        ? 'group'
+        : null;
+      const targetBtn =
+        thumbKind === 'unread' ? unrBtn : thumbKind === 'working' ? wrkBtn : thumbKind === 'group' ? grpBtn : null;
+
+      if (grpBtn) setAttrIfDiff(grpBtn, 'data-thumb-here', thumbKind === 'group' ? '1' : null);
+      if (unrBtn) setAttrIfDiff(unrBtn, 'data-thumb-here', thumbKind === 'unread' ? '1' : null);
+      if (wrkBtn) setAttrIfDiff(wrkBtn, 'data-thumb-here', thumbKind === 'working' ? '1' : null);
+      if (div1) setAttrIfDiff(div1, 'data-muted', thumbKind === 'group' || thumbKind === 'unread' ? '1' : null);
+      if (div2) setAttrIfDiff(div2, 'data-muted', thumbKind === 'unread' || thumbKind === 'working' ? '1' : null);
+
+      if (thumb) {
+        if (targetBtn && targetBtn.offsetWidth > 0) {
+          const left = targetBtn.offsetLeft;
+          const width = targetBtn.offsetWidth;
+          const wasHidden = !lastPillThumb.visible;
+          if (
+            wasHidden ||
+            lastPillThumb.kind !== thumbKind ||
+            lastPillThumb.left !== left ||
+            lastPillThumb.width !== width
+          ) {
+            if (wasHidden) {
+              thumb.setAttribute('data-no-slide', '1');
+              thumb.style.setProperty('--t3sg-tx', `${left}px`);
+              thumb.style.setProperty('--t3sg-tw', `${width}px`);
+              thumb.setAttribute('data-tone', thumbKind);
+              void thumb.offsetWidth;
+              thumb.removeAttribute('data-no-slide');
+              thumb.setAttribute('data-visible', '1');
+            } else {
+              thumb.style.setProperty('--t3sg-tx', `${left}px`);
+              thumb.style.setProperty('--t3sg-tw', `${width}px`);
+              thumb.setAttribute('data-tone', thumbKind);
+              thumb.setAttribute('data-visible', '1');
+            }
+            lastPillThumb = { visible: true, kind: thumbKind, left, width };
+          }
+        } else if (lastPillThumb.visible) {
+          thumb.setAttribute('data-visible', '0');
+          lastPillThumb = { visible: false, kind: null, left: -1, width: -1 };
+        }
+      }
     }
 
-    // Render 10s Completed Pop-Up Stack (pinned), Unread Filter View, + Collapsible Working section
-    renderTray(mounts.tray, mounts.workHost, workingThreads, data, activeThreadKey, sidebarEl);
+    // Render Unread Filter View first so data-t3-sg-unread-only clears before Working expands on Unread -> Working swaps!
     renderUnreadView(mounts.unreadHost, displayUnreadItems, trueUnreadCount, activeThreadKey, sidebarEl, isSearching);
+    renderTray(mounts.tray, mounts.workHost, workingThreads, data, activeThreadKey, sidebarEl);
 
     // Stamp unread indicator + Option D remote Mac mini / hide MacBook Pro tags on individual visible thread rows
     const rowEls = sidebarEl.querySelectorAll('[data-sidebar-row]');
