@@ -511,7 +511,7 @@
     if (isActiveWorkingStatus(status)) return false;
     if (status === 'failed' || status === 'limited') return false;
 
-    const lvm = t.latestVisibleMessage;
+    const lvm = t.latestVisibleMessage || (t.source && t.source.latestVisibleMessage) || null;
     if (lvm && typeof lvm === 'object' && lvm.role && lvm.role !== 'assistant') {
       return false;
     }
@@ -3082,10 +3082,10 @@ li[data-t3-sg-grp-pos="last"]::before {
   border-bottom-left-radius: 5px;
 }
 
-/* Hover Reply Peek Popover (Option A, 1s hover delay on Unread / Unreplied cards) */
+/* Hover Reply Peek Popover (Option A, 1s hover delay on Unread / Unreplied / Working cards) */
 #t3-sg-reply-peek {
   position: fixed;
-  z-index: 9996;
+  z-index: 99999;
   width: 328px;
   max-width: min(328px, calc(100vw - 24px));
   padding: 10px 12px;
@@ -3103,13 +3103,13 @@ li[data-t3-sg-grp-pos="last"]::before {
   opacity: 0;
   transform: translateX(-5px);
   visibility: hidden;
-  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 160ms;
+  transition: opacity 20ms linear, transform 20ms linear, visibility 0s linear 20ms;
 }
 #t3-sg-reply-peek[data-open="1"] {
   opacity: 1;
   transform: translateX(0);
   visibility: visible;
-  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+  transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 html:not(.dark) #t3-sg-reply-peek {
   background: color-mix(in srgb, var(--popover, #ffffff) 96%, #f4f7fb);
@@ -3391,6 +3391,11 @@ html:not(.dark) #t3-sg-reply-peek {
       workCloseTimer = null;
     }
 
+    // Keep hover-peek reply data fresh for Working cards even when card list signature didn't change
+    for (const w of workingThreads) {
+      updatePeekEntry(w);
+    }
+
     const workSig = workingThreads
       .map((w) => {
         const hasEnvIco = envIconHtmlCache.has(w.thread.environmentId) ? 1 : 0;
@@ -3534,17 +3539,23 @@ html:not(.dark) #t3-sg-reply-peek {
     }
   }
 
-  // --- Hover Reply Peek (Option A, 1s hover delay on Unread / Unreplied cards) ---
+  // --- Hover Reply Peek (Option A, 1s hover delay on Unread / Unreplied / Working cards) ---
   const PEEK_HOVER_DELAY_MS = 1000;
-  const latestUnreadPeekData = new Map();
+  const latestPeekData = new Map();
   let peekTimer = null;
   let peekHoverKey = null;
   let peekOpenKey = null;
   let peekEl = null;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+  let peekOpenX = 0;
+  let peekOpenY = 0;
 
   function cleanMarkdownForPeek(raw) {
     let s = String(raw || '').trim();
     if (!s) return '';
+    // Strip T3's occasional model-fallback notice prefix
+    s = s.replace(/^Requested model [^;\n]+;\s*the provider reported running [^.\n]+\.\s*/i, '');
     // Replace fenced code blocks with compact inline summary
     s = s.replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, inner) => {
       const oneLine = String(inner || '').replace(/\s+/g, ' ').trim();
@@ -3567,23 +3578,62 @@ html:not(.dark) #t3-sg-reply-peek {
     return s;
   }
 
-  function extractLatestReplyText(thread) {
-    if (!thread || typeof thread !== 'object') return '';
-    const lvm = thread.latestVisibleMessage;
+  function extractLatestReplyInfo(thread) {
+    if (!thread || typeof thread !== 'object') return null;
+    // Sidebar thread objects produced by wCt() keep latestVisibleMessage on thread.source
+    const lvm =
+      thread.latestVisibleMessage ||
+      (thread.source && thread.source.latestVisibleMessage) ||
+      null;
     if (lvm && typeof lvm === 'object' && typeof lvm.text === 'string' && lvm.text.trim()) {
-      if (!lvm.role || lvm.role === 'assistant') {
-        return cleanMarkdownForPeek(lvm.text);
+      const body = cleanMarkdownForPeek(lvm.text);
+      if (body) {
+        const updatedMs = lvm.updatedAt ? Date.parse(lvm.updatedAt) : NaN;
+        return {
+          role: lvm.role || 'assistant',
+          body,
+          updatedMs: Number.isFinite(updatedMs) ? updatedMs : 0
+        };
       }
     }
-    if (Array.isArray(thread.messages) && thread.messages.length > 0) {
-      for (let i = thread.messages.length - 1; i >= Math.max(0, thread.messages.length - 8); i--) {
-        const m = thread.messages[i];
-        if (!m || m.role !== 'assistant') continue;
+    const msgs = Array.isArray(thread.messages)
+      ? thread.messages
+      : thread.source && Array.isArray(thread.source.messages)
+      ? thread.source.messages
+      : null;
+    if (msgs && msgs.length > 0) {
+      for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 8); i--) {
+        const m = msgs[i];
+        if (!m || (m.role !== 'assistant' && m.role !== 'user')) continue;
         const txt = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
-        if (txt && txt.trim()) return cleanMarkdownForPeek(txt);
+        const body = cleanMarkdownForPeek(txt);
+        if (body) {
+          const ts = m.updatedAt || m.createdAt ? Date.parse(m.updatedAt || m.createdAt) : NaN;
+          return {
+            role: m.role,
+            body,
+            updatedMs: Number.isFinite(ts) ? ts : 0
+          };
+        }
       }
     }
-    return '';
+    return null;
+  }
+
+  function updatePeekEntry(item) {
+    if (!item || !item.key || !item.thread) return;
+    const reply = extractLatestReplyInfo(item.thread);
+    if (reply && reply.body) {
+      latestPeekData.set(item.key, {
+        projName: item.projInfo && item.projInfo.name ? item.projInfo.name : 'No project',
+        projColor: item.projInfo && item.projInfo.color ? item.projInfo.color : '',
+        lastMsgMs: reply.updatedMs || item.lastMsgMs || 0,
+        role: reply.role,
+        body: reply.body
+      });
+    } else {
+      latestPeekData.delete(item.key);
+    }
   }
 
   function formatPeekTime(ms) {
@@ -3624,10 +3674,17 @@ html:not(.dark) #t3-sg-reply-peek {
     }
   }
 
-  function findLiveUnreadCard(key) {
-    const cards = document.querySelectorAll('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]');
+  function getCardPeekKey(card) {
+    if (!card) return '';
+    return card.getAttribute('data-t3-sg-unread-key') || card.getAttribute('data-t3-sg-work-key') || '';
+  }
+
+  function findLivePeekCard(key) {
+    const cards = document.querySelectorAll(
+      '[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key], [data-t3-sg-work-drawer="1"] .t3-sg-card[data-t3-sg-work-key]'
+    );
     for (const c of cards) {
-      if (c.getAttribute('data-t3-sg-unread-key') === key) return c;
+      if (getCardPeekKey(c) === key) return c;
     }
     return null;
   }
@@ -3635,16 +3692,16 @@ html:not(.dark) #t3-sg-reply-peek {
   function showReplyPeek(key) {
     if (peekHoverKey !== key) return;
     if (!document.hasFocus()) return;
-    if (document.querySelector('.t3-sg-snooze-menu, [role="menu"]')) return;
+    if (document.querySelector('.t3-sg-snooze-menu')) return;
 
-    const card = findLiveUnreadCard(key);
+    const card = findLivePeekCard(key);
     if (!card || !card.isConnected) return;
     if (card.getAttribute('data-snooze-open') === '1') return;
     try {
       if (!card.matches(':hover')) return;
     } catch {}
 
-    const info = latestUnreadPeekData.get(key);
+    const info = latestPeekData.get(key);
     if (!info || !info.body) return;
 
     const sidebarEl = card.closest('[data-app-sidebar]') || document.querySelector('[data-app-sidebar]');
@@ -3654,7 +3711,8 @@ html:not(.dark) #t3-sg-reply-peek {
     const dotHtml = info.projColor
       ? `<span class="t3-sg-peek-dot" style="--t3sg-peek-c:${escapeHtml(info.projColor)}"></span>`
       : '';
-    const hdrText = `${info.projName || 'Thread'} · Latest reply`;
+    const suffix = info.role === 'user' ? 'Last prompt' : 'Latest reply';
+    const hdrText = `${info.projName || 'Thread'} · ${suffix}`;
     const timeText = formatPeekTime(info.lastMsgMs);
 
     el.innerHTML = `
@@ -3676,7 +3734,6 @@ html:not(.dark) #t3-sg-reply-peek {
     const left = Math.min(window.innerWidth - popW - 12, Math.max(12, Math.round(sRect.right + 8)));
     el.style.left = `${left}px`;
 
-    // Measure height cleanly before clamping vertical position
     const popH = el.offsetHeight || 116;
     const top = Math.max(12, Math.min(window.innerHeight - popH - 12, Math.round(cRect.top - 4)));
     el.style.top = `${top}px`;
@@ -3684,6 +3741,8 @@ html:not(.dark) #t3-sg-reply-peek {
     el.setAttribute('data-open', '1');
     el.setAttribute('aria-hidden', 'false');
     peekOpenKey = key;
+    peekOpenX = lastPointerX;
+    peekOpenY = lastPointerY;
   }
 
   function renderUnreadView(
@@ -3701,9 +3760,8 @@ html:not(.dark) #t3-sg-reply-peek {
     if (!unreadHost) return;
     let drawer = unreadHost.querySelector('[data-t3-sg-unread-drawer="1"]');
     if (!showFilter) {
-      hideReplyPeek(false);
-      latestUnreadPeekData.clear();
       if (wasUnreadRenderedOpen) {
+        hideReplyPeek(false);
         wasUnreadRenderedOpen = false;
         lastRenderedUnreadMode = null;
         prevRenderedUnreadKeys.clear();
@@ -3719,19 +3777,10 @@ html:not(.dark) #t3-sg-reply-peek {
     const unrepliedCount = unrepliedItems.length;
 
     // Keep live hover-peek reply text map fresh even when card list signature didn't change
-    latestUnreadPeekData.clear();
     for (const u of items) {
-      const body = extractLatestReplyText(u.thread);
-      if (body) {
-        latestUnreadPeekData.set(u.key, {
-          projName: u.projInfo && u.projInfo.name ? u.projInfo.name : 'No project',
-          projColor: u.projInfo && u.projInfo.color ? u.projInfo.color : '',
-          lastMsgMs: u.lastMsgMs || 0,
-          body
-        });
-      }
+      updatePeekEntry(u);
     }
-    if (peekOpenKey && !latestUnreadPeekData.has(peekOpenKey)) {
+    if (peekOpenKey && !findLivePeekCard(peekOpenKey)) {
       hideReplyPeek(false);
     }
 
@@ -4158,6 +4207,9 @@ html:not(.dark) #t3-sg-reply-peek {
       isSearching
     );
     renderTray(mounts.tray, mounts.workHost, workingThreads, data, activeThreadKey, sidebarEl);
+    if (peekOpenKey && !findLivePeekCard(peekOpenKey)) {
+      hideReplyPeek(false);
+    }
 
     // Stamp unread indicator + Option D remote Mac mini / hide MacBook Pro tags on individual visible thread rows
     const rowEls = sidebarEl.querySelectorAll('[data-sidebar-row]');
@@ -4704,18 +4756,40 @@ html:not(.dark) #t3-sg-reply-peek {
         composerFocusGen++;
       }
     }, true);
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      if (peekOpenKey) {
+        const moved = Math.hypot(e.clientX - peekOpenX, e.clientY - peekOpenY);
+        const target = e.target;
+        const onCard =
+          target instanceof Element
+            ? target.closest(
+                '[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key], [data-t3-sg-work-drawer="1"] .t3-sg-card[data-t3-sg-work-key]'
+              )
+            : null;
+        if (!onCard || getCardPeekKey(onCard) !== peekOpenKey || moved > 12) {
+          hideReplyPeek(!!onCard && getCardPeekKey(onCard) === peekOpenKey);
+        }
+      }
+    }, { capture: true, passive: true });
     document.addEventListener('pointerover', (e) => {
       if (e.pointerType === 'touch' || e.buttons !== 0) return;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
       const target = e.target;
       const card =
         target instanceof Element
-          ? target.closest('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]')
+          ? target.closest(
+              '[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key], [data-t3-sg-work-drawer="1"] .t3-sg-card[data-t3-sg-work-key]'
+            )
           : null;
       if (!card) return;
-      const key = card.getAttribute('data-t3-sg-unread-key');
+      const key = getCardPeekKey(card);
       if (!key || key === peekHoverKey) return;
       hideReplyPeek(false);
-      if (!latestUnreadPeekData.has(key)) return;
+      if (!latestPeekData.has(key)) return;
       peekHoverKey = key;
       peekTimer = window.setTimeout(() => {
         peekTimer = null;
@@ -4727,7 +4801,9 @@ html:not(.dark) #t3-sg-reply-peek {
       const target = e.target;
       const fromCard =
         target instanceof Element
-          ? target.closest('[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key]')
+          ? target.closest(
+              '[data-t3-sg-unread-drawer="1"] .t3-sg-card[data-t3-sg-unread-key], [data-t3-sg-work-drawer="1"] .t3-sg-card[data-t3-sg-work-key]'
+            )
           : null;
       if (!fromCard) return;
       const related = e.relatedTarget instanceof Element ? e.relatedTarget : null;
