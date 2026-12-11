@@ -3123,6 +3123,14 @@ html:not(.dark) #t3-sg-reply-peek {
   overflow: hidden;
   word-break: break-word;
 }
+.t3-sg-peek-time {
+  margin-top: 5px;
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--muted-foreground, #8ea3bb);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 @media (prefers-reduced-motion: reduce) {
   #t3-sg-reply-peek {
     transition: none !important;
@@ -3884,7 +3892,10 @@ html:not(.dark) #t3-sg-reply-peek {
     if (!sidebarEl) return;
 
     const el = ensurePeekEl();
-    el.innerHTML = `<div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>`;
+    const timeText = formatPeekTime(reply.updatedMs || meta.lastMsgMs);
+    el.innerHTML = `<div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>${
+      timeText ? `<div class="t3-sg-peek-time">${escapeHtml(timeText)}</div>` : ''
+    }`;
 
     const sRect = sidebarEl.getBoundingClientRect();
     const cRect = card.getBoundingClientRect();
