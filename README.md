@@ -12,6 +12,7 @@ Personal UI & workflow customizations for **T3 Code Desktop (Nightly)**, loaded 
 | `t3-project-colors.js` | Automatic per-project accent colors extracted from project logos (keeping `No project` neutral), subtle sidebar accents, top header accent bar, and calibrated dark-Ocean user chat bubbles with high-contrast links. |
 | `t3-model-picker.css` | Minimal Ocean model picker styling. |
 | `t3-model-picker.js` | Auto-opens the model picker after hovering over its trigger button for 0.2 seconds. |
+| `t3-jump-to-reply.js` | Minimal floating bottom-right icon button (expands on hover to "Top of reply") that jumps straight to the start of the latest assistant reply when scrolled past it. |
 
 ## Deploying Changes
 
