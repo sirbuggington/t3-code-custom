@@ -21,7 +21,15 @@
   const ICONS = {
     recent: `<svg class="t3-sg-mico t3-sg-mico-recent" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>`,
     folder: `<svg class="t3-sg-mico t3-sg-mico-folder" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
-    workingDashed: `<svg class="t3-sg-spin-dashed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>`,
+    workingDashed: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>`,
+    waitingDotDashed: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.18a9.93 9.93 0 0 1 3.8 0"/><path d="M17.6 3.71a9.95 9.95 0 0 1 2.69 2.7"/><path d="M21.82 10.1a9.93 9.93 0 0 1 0 3.8"/><path d="M20.29 17.6a9.95 9.95 0 0 1-2.7 2.69"/><path d="M13.9 21.82a9.94 9.94 0 0 1-3.8 0"/><path d="M6.4 20.29a9.95 9.95 0 0 1-2.69-2.7"/><path d="M2.18 13.9a9.93 9.93 0 0 1 0-3.8"/><path d="M3.71 6.4a9.95 9.95 0 0 1 2.7-2.69"/><circle cx="12" cy="12" r="1"/></svg>`,
+    approval: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
+    input: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
+    request: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`,
+    connection: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></svg>`,
+    failed: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>`,
+    doneCircle: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+    bot: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`,
     laptop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>`,
     macMini: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>`,
     check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
@@ -95,6 +103,9 @@
   let lastDoneKeysSig = '';
   let optimisticActiveKey = null;
   let optimisticActiveUntil = 0;
+  let seenInitialActiveThread = false;
+  let lastAutoFocusThreadKey = null;
+  let composerFocusGen = 0;
 
   function persistLocalUnread() {
     try {
@@ -271,11 +282,35 @@
     return da >= db ? a : b;
   }
 
+  function getConnectionPhaseStatus(t) {
+    if (!t || !t.connectionPhase) return null;
+    const rt = t.runtime || null;
+    const activeRt =
+      (rt && (rt.status === 'preparing' || rt.status === 'queued' || rt.status === 'starting' || rt.status === 'running' || rt.status === 'waiting')) ||
+      (rt && rt.status === 'idle' && Array.isArray(t.pendingBackgroundTasks) && t.pendingBackgroundTasks.length > 0);
+    if (!activeRt) return null;
+    switch (t.connectionPhase) {
+      case 'connecting':
+        return 'connecting';
+      case 'reconnecting':
+        return 'reconnecting';
+      case 'available':
+      case 'offline':
+      case 'error':
+      case 'unsupported':
+        return 'offline';
+      default:
+        return null;
+    }
+  }
+
   function getThreadStatus(t) {
     if (!t) return 'ready';
     if (t.hasPendingApprovals || t.pendingSubagentRequest === 'approval') return 'approval';
     if (t.hasPendingUserInput || t.pendingSubagentRequest === 'user_input') return 'input';
     if ((t.pendingGuestMessageCount || 0) > 0) return 'request';
+    const connStatus = getConnectionPhaseStatus(t);
+    if (connStatus) return connStatus;
     const rt = t.runtime || null;
     if (rt) {
       if (rt.status === 'running' && t.blockedOnThreadWait === true) return 'waiting';
@@ -299,12 +334,69 @@
       status === 'waiting' ||
       status === 'approval' ||
       status === 'input' ||
-      status === 'request'
+      status === 'request' ||
+      status === 'connecting' ||
+      status === 'reconnecting' ||
+      status === 'offline'
     );
   }
 
   function isRunningStatus(status) {
     return status === 'working' || status === 'preparing' || status === 'waiting';
+  }
+
+  // Exact match to T3's ECt (v1) + XY/OCt elapsed run timer
+  function getActivityStartedAtMs(t) {
+    if (!t) return null;
+    const parseIso = (iso) => {
+      if (iso == null) return null;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) ? ms : null;
+    };
+    const rt = t.runtime || null;
+    if (rt && rt.activityStartedAt !== undefined) {
+      return parseIso(rt.activityStartedAt);
+    }
+    const lr = t.latestRun || null;
+    if (lr && lr.completedAt === null && rt && lr.runId === rt.activeRunId) {
+      return parseIso(lr.startedAt) ?? parseIso(lr.requestedAt);
+    }
+    return null;
+  }
+
+  function getStatusTimerStartMs(t, status) {
+    if (!t) return null;
+    if (status === 'preparing' || status === 'working') {
+      return getActivityStartedAtMs(t);
+    }
+    if (status === 'waiting') {
+      const iso = t.latestRun && t.latestRun.completedAt;
+      if (!iso) return null;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) ? ms : null;
+    }
+    return null;
+  }
+
+  function formatElapsedNative(ms) {
+    const secs = Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
+    if (secs < 60) return `${secs}s`;
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return `${mins}m`;
+    return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+  }
+
+  function tickWorkingTimers() {
+    if (!workingOpen) return;
+    const nodes = document.querySelectorAll('[data-t3-sg-work-drawer="1"] [data-t3-sg-timer-start]');
+    if (nodes.length === 0) return;
+    const now = Date.now();
+    for (const el of nodes) {
+      const startMs = Number(el.getAttribute('data-t3-sg-timer-start'));
+      if (!Number.isFinite(startMs)) continue;
+      const txt = formatElapsedNative(now - startMs);
+      if (el.textContent !== txt) el.textContent = txt;
+    }
   }
 
   const ACTIVE_SECTIONS = new Set(['pinned', 'active', 'working']);
@@ -1060,6 +1152,85 @@
     }
     scheduleSync();
     setTimeout(scheduleSync, 90);
+    scheduleAutoFocusComposer(key);
+  }
+
+  // --- Auto-focus Chat Composer on Thread Switch ---
+  const AUTO_FOCUS_BLOCKING_POPUPS =
+    '[data-slot="dialog-popup"], [data-slot="popover-popup"], [role="dialog"], [role="menu"]';
+
+  function hasBlockingOverlayForFocus() {
+    const nodes = document.querySelectorAll(AUTO_FOCUS_BLOCKING_POPUPS);
+    for (const el of nodes) {
+      if (el.hasAttribute('hidden') || el.hasAttribute('data-closed')) continue;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+    }
+    return false;
+  }
+
+  function isOtherEditableFocused() {
+    const ae = document.activeElement;
+    if (!(ae instanceof Element)) return false;
+    if (ae.closest('[data-testid="composer-editor"]')) return false;
+    const tag = ae.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (ae.getAttribute('contenteditable') === 'true' || ae.isContentEditable) return true;
+    return false;
+  }
+
+  function tryFocusComposerEditor(gen) {
+    if (gen !== composerFocusGen) return true;
+    if (!document.hasFocus()) return true;
+    if (hasBlockingOverlayForFocus()) return true;
+    if (isOtherEditableFocused()) return true;
+    const sel = window.getSelection();
+    if (sel && sel.toString().length > 0) return true;
+
+    const editor = document.querySelector('[data-testid="composer-editor"]');
+    if (!(editor instanceof HTMLElement) || !editor.isConnected) return false;
+    if (editor.getAttribute('aria-disabled') === 'true' || editor.getAttribute('contenteditable') === 'false') {
+      return false;
+    }
+    const rect = editor.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+
+    if (document.activeElement !== editor && !editor.contains(document.activeElement)) {
+      try {
+        editor.focus({ preventScroll: true });
+      } catch {}
+    }
+    if (editor.isContentEditable && (document.activeElement === editor || editor.contains(document.activeElement))) {
+      try {
+        const s = window.getSelection();
+        if (s && (!s.anchorNode || !editor.contains(s.anchorNode))) {
+          const range = document.createRange();
+          range.selectNodeContents(editor);
+          range.collapse(false);
+          s.removeAllRanges();
+          s.addRange(range);
+        }
+      } catch {}
+      return true;
+    }
+    return document.activeElement === editor;
+  }
+
+  function scheduleAutoFocusComposer(targetKey) {
+    if (!targetKey) return;
+    lastAutoFocusThreadKey = targetKey;
+    const gen = ++composerFocusGen;
+    const delays = [0, 45, 120, 240];
+    const runAttempt = (idx) => {
+      if (gen !== composerFocusGen) return;
+      if (tryFocusComposerEditor(gen)) return;
+      if (idx + 1 < delays.length) {
+        window.setTimeout(() => runAttempt(idx + 1), delays[idx + 1] - delays[idx]);
+      }
+    };
+    requestAnimationFrame(() => runAttempt(0));
   }
 
   // --- 10-Second Full-Card Completion Pop-Up Stack (independent timers, no bar/countdown) ---
@@ -1269,18 +1440,64 @@
     return label ? `<span class="t3-sg-prov">${escapeHtml(label)}</span>` : '';
   }
 
-  function renderStatusChipHtml(status) {
-    if (status === 'approval') {
-      return `<span class="t3-sg-chip t3-sg-chip-warn">Approval</span>`;
+  function renderStatusChipHtml(t, status) {
+    let icon = ICONS.workingDashed;
+    let label = 'Working';
+    let tone = 'info';
+
+    if (status === 'preparing') {
+      icon = ICONS.workingDashed;
+      label = 'Setting up';
+      tone = 'info';
+    } else if (status === 'working') {
+      icon = ICONS.workingDashed;
+      label = t && t.goal && t.goal.status === 'active' ? 'Goal' : 'Working';
+      tone = 'info';
+    } else if (status === 'waiting') {
+      icon = ICONS.waitingDotDashed;
+      label = 'Waiting';
+      tone = 'muted';
+    } else if (status === 'approval') {
+      icon = ICONS.approval;
+      label = 'Approval';
+      tone = 'warn';
+    } else if (status === 'input') {
+      icon = ICONS.input;
+      label = 'Input';
+      tone = 'input';
+    } else if (status === 'request') {
+      icon = ICONS.request;
+      label = 'Request';
+      tone = 'guest';
+    } else if (status === 'connecting' || status === 'reconnecting' || status === 'offline') {
+      icon = ICONS.connection;
+      label = status === 'connecting' ? 'Connecting' : status === 'reconnecting' ? 'Reconnecting' : 'Offline';
+      tone = 'muted';
+    } else if (status === 'limited') {
+      icon = ICONS.failed;
+      label = 'Limited';
+      tone = 'warn';
+    } else if (status === 'failed') {
+      icon = ICONS.failed;
+      label = 'Failed';
+      tone = 'error';
     }
-    if (status === 'input') {
-      return `<span class="t3-sg-chip t3-sg-chip-input">Input</span>`;
-    }
-    if (status === 'request') {
-      return `<span class="t3-sg-chip t3-sg-chip-warn">Request</span>`;
-    }
-    const label = status === 'preparing' ? 'Setting up' : status === 'waiting' ? 'Waiting' : 'Working';
-    return `<span class="t3-sg-chip-work">${ICONS.workingDashed}${label}</span>`;
+
+    const timerStartMs = getStatusTimerStartMs(t, status);
+    const timerHtml =
+      timerStartMs !== null
+        ? `<span class="t3-sg-st-timer" data-t3-sg-timer-start="${timerStartMs}">${escapeHtml(
+            formatElapsedNative(Date.now() - timerStartMs)
+          )}</span>`
+        : '';
+
+    const subCount = t && Number(t.runningSubagentCount) > 0 ? Number(t.runningSubagentCount) : 0;
+    const subHtml =
+      subCount > 0
+        ? `<span class="t3-sg-subagents" title="${subCount === 1 ? '1 subagent running' : `${subCount} subagents running`}">${ICONS.bot}<span>${subCount}</span></span>`
+        : '';
+
+    return `${subHtml}<span class="t3-sg-status t3-sg-st-${tone}">${icon}<span>${escapeHtml(label)}</span>${timerHtml}</span>`;
   }
 
   function renderCardStyleAttr(color) {
@@ -1825,37 +2042,59 @@
   width: 14px;
   height: 14px;
 }
-.t3-sg-spin-dashed {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  animation: t3sgSpin 2.6s linear infinite;
-}
-@keyframes t3sgSpin { to { transform: rotate(360deg); } }
-
-.t3-sg-chip-work {
+.t3-sg-subagents {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary-label, var(--sidebar-muted-foreground, #8b9eb4));
+  flex-shrink: 0;
+}
+.t3-sg-subagents svg {
+  width: 14px;
+  height: 14px;
+  color: var(--icon-muted, var(--sidebar-muted-foreground, #8b9eb4));
+  flex-shrink: 0;
+}
+.t3-sg-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.t3-sg-status svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.t3-sg-st-timer {
+  font-variant-numeric: tabular-nums;
+}
+.t3-sg-st-info {
   color: var(--info-foreground, #60a5fa);
-  flex-shrink: 0;
 }
-.t3-sg-chip {
-  font-size: 10.5px;
-  font-weight: 650;
-  padding: 1px 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
+.t3-sg-st-muted {
+  color: var(--muted-foreground, var(--sidebar-muted-foreground, #8b9eb4));
 }
-.t3-sg-chip-warn {
-  background: rgba(251, 191, 36, 0.18);
-  color: #fcd34d;
+.t3-sg-st-warn {
+  color: var(--warning-foreground, #fbbf24);
 }
-.t3-sg-chip-input {
-  background: rgba(129, 140, 248, 0.22);
-  color: #c7d2fe;
+.t3-sg-st-input {
+  color: #a5b4fc;
+}
+html:not(.dark) .t3-sg-st-input {
+  color: #4f46e5;
+}
+.t3-sg-st-guest {
+  color: var(--guest-foreground, #c4b5fd);
+}
+.t3-sg-st-error {
+  color: var(--error-foreground, #f87171);
 }
 
 /* Native Project Group Folder Unread Badge (1 = glowing dot, 2+ = count pill) */
@@ -2123,7 +2362,10 @@ li[data-t3-sg-grp-pos="last"]::before {
         const hasEnvIco = envIconHtmlCache.has(w.thread.environmentId) ? 1 : 0;
         const hasProvIco = provIconHtmlByThread.has(w.key) ? 1 : 0;
         const hasProjIco = projIconHtmlCache.has(w.projInfo.pk) ? 1 : 0;
-        return `${w.key}:${w.status}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
+        const timerStart = getStatusTimerStartMs(w.thread, w.status) || 0;
+        const subCount = Number(w.thread.runningSubagentCount) || 0;
+        const goalAct = w.thread.goal && w.thread.goal.status === 'active' ? 1 : 0;
+        return `${w.key}:${w.status}:${goalAct}:${subCount}:${timerStart}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
       })
       .join('|');
     if (workDrawer && workSig === lastWorkSignature) return;
@@ -2151,7 +2393,7 @@ li[data-t3-sg-grp-pos="last"]::before {
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
-                    ${renderStatusChipHtml(w.status)}
+                    ${renderStatusChipHtml(w.thread, w.status)}
                   </div>
                   <div class="t3-sg-title">${escapeHtml(w.thread.title || 'Untitled thread')}</div>
                   <div class="t3-sg-meta">
@@ -2246,7 +2488,7 @@ li[data-t3-sg-grp-pos="last"]::before {
                   <div class="t3-sg-top">
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
-                    ${u.isPinnedOpen ? '' : `<span class="t3-sg-chip-done">${ICONS.check} Done</span>`}
+                    ${u.isPinnedOpen ? '' : `<span class="t3-sg-chip-done">${ICONS.doneCircle} Done</span>`}
                     ${rel ? `<span class="t3-sg-time">${escapeHtml(rel)}</span>` : ''}
                   </div>
                   <div class="t3-sg-title">${escapeHtml(u.thread.title || 'Untitled thread')}</div>
@@ -2311,6 +2553,16 @@ li[data-t3-sg-grp-pos="last"]::before {
     const router = findRouter(sidebarEl);
     const activeThreadKey = getActiveThreadKeyFromLocation(router, sidebarEl);
     const data = extractSidebarData(sidebarEl);
+
+    // Auto-focus chat composer whenever switching to a different thread
+    if (!seenInitialActiveThread) {
+      if (activeThreadKey) {
+        seenInitialActiveThread = true;
+        lastAutoFocusThreadKey = activeThreadKey;
+      }
+    } else if (activeThreadKey && activeThreadKey !== lastAutoFocusThreadKey) {
+      scheduleAutoFocusComposer(activeThreadKey);
+    }
 
     // When entering Project mode (Recent -> Project), collapse all project folders once by default
     if (prevIsGrouped === false && data.isGrouped === true) {
@@ -3014,6 +3266,12 @@ li[data-t3-sg-grp-pos="last"]::before {
     });
     window.addEventListener('popstate', scheduleSync);
     window.addEventListener('hashchange', scheduleSync);
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target;
+      if (target instanceof Element && !target.closest('[data-app-sidebar]')) {
+        composerFocusGen++;
+      }
+    }, true);
     document.addEventListener('click', (e) => {
       const target = e.target;
       if (target instanceof Element && target.closest('[data-app-sidebar] [data-sidebar-row]')) {
@@ -3028,6 +3286,8 @@ li[data-t3-sg-grp-pos="last"]::before {
         scheduleSync();
       }
     });
+    // Live 1s elapsed timer tick on Working cards (in-place text update, zero DOM rebuilds)
+    setInterval(tickWorkingTimers, 1000);
     // Light periodic check catches live React state transitions even when DOM nodes don't mutate (e.g., inside collapsed folders!)
     setInterval(scheduleSync, 1500);
     scheduleSync();
