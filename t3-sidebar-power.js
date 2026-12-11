@@ -3160,16 +3160,6 @@ html:not(.dark) #t3-sg-reply-peek {
   overflow: hidden;
   word-break: break-word;
 }
-.t3-sg-peek-foot {
-  font-size: 10.5px;
-  color: var(--muted-foreground, #7f95ae);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid color-mix(in srgb, var(--border, #425874) 40%, transparent);
-}
 @media (prefers-reduced-motion: reduce) {
   #t3-sg-reply-peek {
     transition: none !important;
@@ -3970,10 +3960,6 @@ html:not(.dark) #t3-sg-reply-peek {
         ${timeText ? `<span class="t3-sg-peek-time">${escapeHtml(timeText)}</span>` : ''}
       </div>
       <div class="t3-sg-peek-body">${escapeHtml(reply.body)}</div>
-      <div class="t3-sg-peek-foot">
-        <span>Click thread to open</span>
-        <span>Settle or Snooze on card</span>
-      </div>
     `;
 
     const sRect = sidebarEl.getBoundingClientRect();
