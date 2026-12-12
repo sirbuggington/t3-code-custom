@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import plistlib
+import re
 import shutil
 import struct
 import sys
@@ -151,6 +152,20 @@ def patch_index_html(html: str, short_hash: str, picker_css_hash: str, proj_colo
     return html + f"\n{tag_block}\n"
 
 
+def bridge_snooze(data: bytes) -> bytes:
+    # Capture the same pair used by the native row menu. Nightly renames both.
+    pair = re.search(
+        rb'onSnooze:[$\w]+,timestampFormat:[$\w]+,environmentId:[$\w]+\}=\w.{0,400}?'
+        rb'\?([$\w]+)\(new Date,[$\w]+,[$\w]+,[$\w]+\):\[\].{0,1600}?'
+        rb'stopPropagation\(\);let [$\w]+=([$\w]+)\([$\w]+,[$\w]+\.id,[$\w]+,[$\w]+\)',
+        data,
+    )
+    if not pair:
+        print("Native snooze helpers unavailable; sidebar will offer Custom only", file=sys.stderr)
+        return data
+    return data + b"\n;window.t3SidebarSnooze={list:%s,resolve:%s};\n" % pair.groups()
+
+
 def sync_once(force: bool = False) -> str:
     if not ASAR_PATH.exists():
         raise FileNotFoundError(f"Missing {ASAR_PATH}")
@@ -196,6 +211,18 @@ def sync_once(force: bool = False) -> str:
             current_files.add(rel)
             dest = TARGET_DIR / rel
             expected_size = int(entry.get("size", 0))
+
+            if re.fullmatch(r"assets/main-[\w-]+\.js", rel):
+                if entry.get("unpacked"):
+                    original = (UNPACKED_CLIENT / rel).read_bytes()
+                else:
+                    asar_f.seek(base_offset + int(entry["offset"]))
+                    original = asar_f.read(expected_size)
+                if len(original) != expected_size:
+                    raise IOError(f"Short read for {rel}")
+                atomic_write_bytes(dest, bridge_snooze(original))
+                written += 1
+                continue
 
             # Incremental skip for unchanged content-hashed assets
             if rel.startswith("assets/") and dest.exists() and not dest.is_symlink():

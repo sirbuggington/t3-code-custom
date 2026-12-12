@@ -128,6 +128,73 @@
     return key ? el[key] : null;
   }
 
+  // The picker keeps the active model and draft target in its footer props,
+  // even when closed. Read the committed tree, not the previous React render.
+  function currentPickerTraits(button) {
+    for (let node = getFiber(button); node; node = node.return) {
+      if (!node.memoizedProps?.isComposerOwned || !node.memoizedProps.footer) continue;
+      let root = node;
+      while (root.return) root = root.return;
+      const current = root.stateNode?.current === root ? node : node.alternate;
+      const props = current?.memoizedProps;
+      if (props?.disabled || props?.selectedModels || props?.multipleModelSelections) return;
+      return props?.footer?.props?.traits;
+    }
+  }
+
+  // Use the same store and change callback as the speed buttons. The module
+  // hash and export names change on Nightly updates.
+  let draftStore;
+  async function toggleFastMode(button) {
+    if (!draftStore) {
+      const link = document.querySelector('link[rel="modulepreload"][href*="/assets/diffRendering-"][href$=".js"]');
+      if (!link || new URL(link.href).origin !== location.origin) return;
+      const runtime = await import(link.href);
+      draftStore = Object.values(runtime).find(store =>
+        typeof store?.subscribe === 'function' && typeof store.getState?.()?.setProviderModelOptions === 'function');
+    }
+    if (!draftStore || !button.isConnected) return;
+    const traits = currentPickerTraits(button);
+    const target = traits?.threadRef ?? traits?.draftId;
+    if (!target) return;
+    const { provider, instanceId, model, models, modelOptions = [], reportedModelSelection } = traits;
+    const active = models?.find(m => m.slug === model);
+    if (!active || active.isUnavailable) return;
+    const controls = active.capabilities?.optionDescriptors ?? [];
+    const speed = controls.find(c => c.id === 'serviceTier' && c.type === 'select') ??
+      controls.find(c => c.id === 'fastMode' && c.type === 'boolean');
+    if (!speed) return;
+    const reported = reportedModelSelection?.instanceId === instanceId && reportedModelSelection.model === model
+      ? reportedModelSelection.options : null;
+    const current = modelOptions.find(o => o.id === speed.id)?.value ??
+      reported?.find(o => o.id === speed.id)?.value ?? speed.currentValue;
+    let value = !current;
+    if (speed.type === 'select') {
+      const fast = speed.options.find(o => o.label === 'Fast');
+      const normal = speed.options.find(o => o.id === 'default');
+      if (!normal || !fast) return;
+      value = current === fast.id || current === 'ultrafast' ? normal.id : fast.id;
+    }
+    const next = [...modelOptions.filter(o => o.id !== speed.id), { id: speed.id, value }];
+    draftStore.getState().setProviderModelOptions(target, provider, next, { instanceId, model, persistSticky: true });
+    traits.onDraftModelOptionsChange?.();
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'e' ||
+        event.defaultPrevented || event.isComposing || !window.getSelection()?.isCollapsed) return;
+    const el = event.target;
+    if (!(el instanceof Element) || el.closest('input, textarea, select, .xterm, [data-keybinding-capture]') ||
+        (el.isContentEditable && !el.closest('[data-testid="composer-editor"]')) || hasVisibleBlockingPopup()) return;
+    const scope = el.closest('[data-chat-composer-form], [data-chat-column], [data-side-chat-pane]') ??
+      (el === document.body ? document : null);
+    const buttons = [...(scope?.querySelectorAll(TRIGGER_SELECTOR) ?? [])].filter(b => b.getClientRects().length);
+    if (buttons.length !== 1 || buttons[0].disabled || isTriggerOpen(buttons[0])) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) toggleFastMode(buttons[0]).catch(() => console.warn('T3: could not toggle Fast Mode'));
+  }, true);
+
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')

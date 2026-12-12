@@ -60,6 +60,7 @@
   let cachedOnSettle = null;
   let cachedSettleRef = null;
   let cachedOnSnooze = null;
+  let sidebarTimestampFormat;
   let cachedSnoozeRef = null;
   let activeSnoozeMenu = null;
   const optimisticSettledUntil = new Map();
@@ -1098,6 +1099,7 @@
               cachedOnSettle = p.onSettle;
             }
             if (typeof p.onSnooze === 'function') {
+              sidebarTimestampFormat = p.timestampFormat;
               cachedOnSnooze = p.onSnooze;
             }
             captureRowIcons(row, p.thread);
@@ -1226,7 +1228,7 @@
       let cur = getFiber(row);
       for (let i = 0; i < 16 && cur; i++) {
         const p = cur.memoizedProps;
-        if (p && typeof p.onSettle === 'function') {
+        if (p && p.thread && typeof p.onSettle === 'function') {
           cachedOnSettle = p.onSettle;
           return cachedOnSettle;
         }
@@ -1329,7 +1331,7 @@
       let cur = getFiber(row);
       for (let i = 0; i < 16 && cur; i++) {
         const p = cur.memoizedProps;
-        if (p && typeof p.onSnooze === 'function') {
+        if (p && p.thread && typeof p.onSnooze === 'function') {
           cachedOnSnooze = p.onSnooze;
           return cachedOnSnooze;
         }
@@ -1415,91 +1417,10 @@
     }, 900);
   }
 
-  function buildNativeSnoozePresets() {
-    const now = new Date();
-    const fmtTime = (d) =>
-      d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    const fmtDayTime = (d) =>
-      `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${fmtTime(d)}`;
-
-    const items = [];
-    const addAfter = (mins, label) => {
-      const d = new Date(now.getTime() + mins * 60000);
-      d.setSeconds(0, 0);
-      const sameDay = d.toDateString() === now.toDateString();
-      items.push({
-        id: `after:${mins}`,
-        label,
-        whenLabel: sameDay ? fmtTime(d) : fmtDayTime(d),
-        snoozedUntil: d.toISOString(),
-        ms: d.getTime()
-      });
-    };
-
-    addAfter(60, 'In 1 hour');
-    addAfter(180, 'In 3 hours');
-
-    // This evening (18:00 today, if still ahead)
-    const eve = new Date(now);
-    eve.setHours(18, 0, 0, 0);
-    if (eve.getTime() > now.getTime() + 60000) {
-      items.push({
-        id: 'at:today:18:00',
-        label: 'This evening',
-        whenLabel: fmtTime(eve),
-        snoozedUntil: eve.toISOString(),
-        ms: eve.getTime()
-      });
-    }
-
-    // Tomorrow 9:00 AM
-    const tmr = new Date(now);
-    tmr.setDate(tmr.getDate() + 1);
-    tmr.setHours(9, 0, 0, 0);
-    items.push({
-      id: 'at:tomorrow:09:00',
-      label: 'Tomorrow',
-      whenLabel: fmtTime(tmr),
-      snoozedUntil: tmr.toISOString(),
-      ms: tmr.getTime()
-    });
-
-    // Next week (Monday 9:00 AM)
-    const mon = new Date(now);
-    const daysToMon = (8 - mon.getDay()) % 7 || 7;
-    mon.setDate(mon.getDate() + daysToMon);
-    mon.setHours(9, 0, 0, 0);
-    items.push({
-      id: 'at:monday:09:00',
-      label: 'Next week',
-      whenLabel: fmtDayTime(mon),
-      snoozedUntil: mon.toISOString(),
-      ms: mon.getTime()
-    });
-
-    items.sort((a, b) => a.ms - b.ms);
-    const seenMin = new Set();
-    const deduped = [];
-    for (const it of items) {
-      const m = Math.floor(it.ms / 60000);
-      if (seenMin.has(m)) continue;
-      seenMin.add(m);
-      deduped.push(it);
-    }
-
-    deduped.push({
-      id: 'indefinite',
-      label: 'Indefinitely',
-      whenLabel: '',
-      snoozedUntil: '9999-12-31T23:59:59.000Z',
-      ms: Infinity
-    });
-    return deduped;
-  }
-
   function closeSnoozeMenu() {
     if (!activeSnoozeMenu) return;
-    const { menuEl, cardEl, onDocPointerDown, onKeyDown } = activeSnoozeMenu;
+    const { menuEl, anchorBtn, cardEl, onDocPointerDown, onKeyDown } = activeSnoozeMenu;
+    if (anchorBtn.hasAttribute('aria-expanded')) anchorBtn.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onDocPointerDown, true);
     document.removeEventListener('keydown', onKeyDown, true);
     if (cardEl && cardEl.isConnected) cardEl.removeAttribute('data-snooze-open');
@@ -1514,7 +1435,9 @@
     }
     closeSnoozeMenu();
 
-    const presets = buildNativeSnoozePresets();
+    const native = window.t3SidebarSnooze;
+    const format = sidebarTimestampFormat;
+    const presets = native?.list(new Date(), format, thread.environmentId) ?? [];
     const menuEl = document.createElement('div');
     menuEl.className = 't3-sg-snooze-menu';
     menuEl.setAttribute('role', 'menu');
@@ -1522,14 +1445,14 @@
       ${presets
         .map(
           (p) => `
-        <button type="button" class="t3-sg-snooze-item" role="menuitem" data-snooze-until="${escapeHtml(p.snoozedUntil)}">
+        <button type="button" class="t3-sg-snooze-item" role="menuitem" data-snooze-id="${escapeHtml(p.id)}">
           <span>${escapeHtml(p.label)}</span>
           ${p.whenLabel ? `<span class="t3-sg-snooze-when">${escapeHtml(p.whenLabel)}</span>` : ''}
         </button>
       `
         )
         .join('')}
-      <div class="t3-sg-snooze-sep"></div>
+      ${presets.length ? '<div class="t3-sg-snooze-sep"></div>' : ''}
       <button type="button" class="t3-sg-snooze-item" role="menuitem" data-snooze-custom="1">
         <span>Custom…</span>
       </button>
@@ -1552,14 +1475,15 @@
     menuEl.style.top = `${Math.round(top)}px`;
 
     if (cardEl) cardEl.setAttribute('data-snooze-open', '1');
+    if (anchorBtn.hasAttribute('aria-expanded')) anchorBtn.setAttribute('aria-expanded', 'true');
 
-    for (const itemBtn of menuEl.querySelectorAll('[data-snooze-until]')) {
+    for (const itemBtn of menuEl.querySelectorAll('[data-snooze-id]')) {
       itemBtn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        const until = itemBtn.getAttribute('data-snooze-until');
+        const choice = native.resolve(presets, itemBtn.dataset.snoozeId, format, thread.environmentId);
         closeSnoozeMenu();
-        if (until) snoozeThreadNative(thread, until, sidebarEl);
+        if (choice) snoozeThreadNative(thread, choice.snoozedUntil, sidebarEl);
       });
     }
 
@@ -1607,6 +1531,57 @@
     document.addEventListener('pointerdown', onDocPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
     activeSnoozeMenu = { menuEl, anchorBtn, cardEl, onDocPointerDown, onKeyDown };
+  }
+
+  // Read the committed header, not a possibly optimistic sidebar selection or a draft.
+  function headerThread(header) {
+    const propsKey = Object.keys(header).find((key) => key.startsWith('__reactProps$'));
+    const children = header[propsKey]?.children;
+    const p = Array.isArray(children) && children.find((child) => child?.props?.activeThreadId)?.props;
+    if (!p?.isServerThread || !p.activeThreadEnvironmentId) return null;
+    return { id: p.activeThreadId, environmentId: p.activeThreadEnvironmentId };
+  }
+
+  function syncHeaderActions(sidebarEl, data) {
+    const header = document.querySelector('header[data-chat-header="true"]');
+    const toggle = header?.querySelector('[data-panel-layout-controls] > [data-thread-panel-toggle]');
+    const thread = toggle && headerThread(header);
+    const key = thread && threadKey(thread);
+    const sections = data?.sectionByThreadKey;
+    const current = data?.threadsByKey.get(key) || thread;
+    const available = sidebarEl && thread && !isSettledOrExcluded(current, sections?.has(key) ? sections : null);
+    const actions = document.querySelector('[data-t3-sg-header-actions]');
+    if (actions && available && actions.dataset.t3SgHeaderActions === key && actions.nextElementSibling === toggle) return;
+    actions?.remove();
+    if (activeSnoozeMenu?.cardEl?.hasAttribute('data-t3-sg-header-actions')) closeSnoozeMenu();
+    if (!available) return;
+
+    const group = document.createElement('span');
+    group.dataset.t3SgHeaderActions = key;
+    group.className = 'flex shrink-0 items-center gap-1';
+    const example = toggle.querySelector('button');
+    function addAction(label, icon, run) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = example?.className || '';
+      button.dataset.slot = 'toggle';
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.innerHTML = icon;
+      button.firstElementChild.classList.add('size-4');
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const live = headerThread(header);
+        if (group.isConnected && live && threadKey(live) === key) run(button);
+      });
+      group.appendChild(button);
+      return button;
+    }
+    addAction('Settle thread', ICONS.check, () => settleThreadNative(thread, sidebarEl));
+    const snooze = addAction('Snooze thread', ICONS.clock, (button) => openSnoozeMenu(thread, button, group, sidebarEl));
+    snooze.setAttribute('aria-haspopup', 'menu');
+    snooze.setAttribute('aria-expanded', 'false');
+    toggle.before(group);
   }
 
   function navigateToThread(thread, sidebarEl, opts) {
@@ -2051,6 +2026,27 @@
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
+/* Keep the thread actions separate from the panel toggles and clear of the breadcrumb. */
+[data-t3-sg-header-actions] {
+  margin-inline-end: 1rem;
+}
+header[data-chat-header]:has([data-t3-sg-header-actions]) > :last-child {
+  margin-inline-end: 5rem;
+}
+@media (width < 40rem) {
+  header[data-chat-header]:has([data-t3-sg-header-actions]) > :last-child {
+    /* All five buttons grow by 4px on compact screens. */
+    margin-inline-end: 6.25rem;
+  }
+}
+[data-t3-sg-header-actions] button {
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+}
+[data-t3-sg-header-actions] button[aria-expanded="true"] {
+  background: var(--contrast-accent, var(--accent));
+}
+
 /* Replace top Projects & New Thread buttons cleanly without mutating React nodes */
 [data-app-sidebar][data-t3-sg-ready="1"] [data-t3-sg-btn-group="1"] > :not([data-t3-sg-pill="1"]) {
   display: none !important;
@@ -2507,6 +2503,8 @@
   position: fixed;
   z-index: 99999;
   min-width: 210px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 4px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--popover, #1e2938) 96%, #0f1722);
@@ -4107,14 +4105,13 @@ html:not(.dark) #t3-sg-reply-peek {
     pollGroupedSetting();
 
     const sidebarEl = document.querySelector('[data-app-sidebar]');
-    if (!sidebarEl) return;
-
-    const mounts = ensureMounts(sidebarEl);
-    if (!mounts) return;
+    const mounts = sidebarEl && ensureMounts(sidebarEl);
+    if (!mounts) return syncHeaderActions(sidebarEl, null);
 
     const router = findRouter(sidebarEl);
     const activeThreadKey = getActiveThreadKeyFromLocation(router, sidebarEl);
     const data = extractSidebarData(sidebarEl);
+    syncHeaderActions(sidebarEl, data);
 
     // Auto-focus chat composer whenever switching to a different thread
     if (!seenInitialActiveThread) {
