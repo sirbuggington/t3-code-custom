@@ -166,6 +166,18 @@ def bridge_activity(data: bytes) -> bytes:
         return matches[0]
 
     try:
+        # Keep eligible successes inside our collapsed bar at both filter passes.
+        initial = one(rb'\.kind!==`work`\|\|!(' + name + rb')\((' + name + rb'\.entry),(' + name
+                      + rb')\)\|\|' + name + rb'\.entry\.projectedItem\?\.item\.deferredWork')
+        later = one(rb'\.toolCallVisibility!==`zen`&&(' + re.escape(initial[1]) + rb')\((' + name
+                    + rb'),(' + name + rb'\.toolCallVisibility)\)')
+        update = one(rb'\.kind===`message`&&' + name + rb'\.message\.role===`assistant`\?\(0,'
+                     + name + rb'\.jsx\)\((' + name + rb'),\{row:' + name + rb'\}\):null')
+        failure = one(rb'hasFailure:' + name + rb'!==void 0&&(' + name + rb')\(')
+        answer = one(rb'\.jsx\)\((' + name + rb'),\{answer:' + name + rb'\.questionAnswer,questions:')
+        folds = one(rb'if\((' + name + rb')\.size>0\|\|' + name + rb'\.size>0\)for\(let ('
+                    + name + rb') of ' + name + rb'\)(' + name + rb')\.set\(\2\.id,\2\);(?=let '
+                    + name + rb'=new Set\()')
         entry = one(rb'groupId:' + name + rb',hiddenCount:(' + name + rb')\.length,expanded:' + name + rb',(?=summary:)')
         builder = one(rb'let (' + name + rb')=(' + name + rb'\(' + name + rb'\(' + name + rb','
                       + name + rb',' + name + rb'\)\));return \1\.map\(\((' + name + rb'),(' + name
@@ -183,15 +195,18 @@ def bridge_activity(data: bytes) -> bytes:
         print(f"Timeline changed. Keeping T3's native activity rows: {error}", file=sys.stderr)
         return data
 
-    edits = [
+    edits = [(m.start(1), m.end(1), b't3ActivityHidden') for m in (initial, later)]
+    edits += [
+        (folds.end(), folds.end(), b't3ActivityFolds(' + folds[1] + b',' + folds[3] + b');'),
         (entry.end(), entry.end(), b't3Entries:' + entry[1] + b','),
         (*builder.span(2), b't3ActivityRows(' + builder[2] + b')'),
         (*render.span(1), render[2] + b'.t3Activity?T3Activity:' + render[1]),
     ]
     for start, end, patch in sorted(edits, reverse=True):
         data = data[:start] + patch + data[end:]
-    bind = (b'\nconst T3Activity=t3MakeActivity({React:%s,Context:%s,useText:%s,Thought:%s,Inspector:%s,labelFor:%s});\n'
-            % (*context.groups(), thought[1], inspect[1], label[1]))
+    bind = (b'\nconst T3Activity=t3MakeActivity({React:%s,Context:%s,useText:%s,Thought:%s,Inspector:%s,labelFor:%s,Answer:%s,hasFailure:%s,Update:%s});\n'
+            % (*context.groups(), thought[1], inspect[1], label[1], answer[1], failure[1], update[1]))
+    bind += b'function t3ActivityHidden(e,mode){return !(mode==="hideSuccessful"&&t3ActivityEligible(e))&&' + initial[1] + b'(e,mode)}\n'
     return data + b'\n' + ACTIVITY_SRC.read_bytes() + bind
 
 

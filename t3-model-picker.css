@@ -454,7 +454,7 @@ button[aria-label="Start voice input"],
   display: none !important;
 }
 
-/* One activity bar per uninterrupted stretch of work in the conversation. */
+/* Keep activity together across progress updates in the same run. */
 .t3-act {
   --act-dim: color-mix(in srgb, var(--foreground) 65%, transparent);
   --act-line: color-mix(in srgb, var(--foreground) 14%, transparent);
@@ -520,8 +520,9 @@ button[aria-label="Start voice input"],
 
 /* Make gaps clickable without letting the right-hand timer overlap a filter. */
 .t3-act-all::before { content: ""; position: absolute; inset: 0; }
-.t3-act-filter { position: relative; z-index: 1; }
+.t3-act-filter { position: relative; z-index: 1; white-space: nowrap; }
 .t3-act-total[data-running]::before {
   content: ""; display: inline-block; width: .4rem; height: .4rem; margin-inline-end: .3rem;
   vertical-align: .1rem; background: var(--info, var(--primary)); border-radius: 50%;
 }
+.t3-act-error { color: var(--destructive); font-weight: 500; white-space: nowrap; }
