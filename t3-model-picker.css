@@ -61,31 +61,27 @@ div:has(> div > [data-model-picker-content]):has(> div > [data-model-picker-effo
   flex-direction: column !important;
   width: 100% !important;
   height: auto !important;
-  max-height: none !important;
+  /* The positioner can report the entire window when it allows shifting. */
+  max-height: min(var(--mp-anchor-space, 100dvh), var(--available-height, 100dvh), calc(100dvh - 24px)) !important;
+  overflow-y: auto !important;
   background: transparent !important;
   border: none !important;
   padding: 0 !important;
   filter: drop-shadow(var(--mp-drop-shadow)) !important;
 }
 
-/* Stack model picker card above effort card */
+/* Size all three rows together so wrapped controls keep their full height. */
 div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) {
-  display: flex !important;
-  flex-direction: column !important;
-  height: auto !important;
-  min-height: 0 !important;
-  width: 100% !important;
-  gap: 8px !important;
+  display: contents !important;
 }
 
 /* Card 1: Native vertical provider rail on left + models list */
 div:has(> [data-model-picker-effort]) > [data-model-picker-content] {
-  flex: 0 0 auto !important;
+  flex: 0 1 auto !important;
   width: 100% !important;
   max-width: 100% !important;
-  height: min(344px, calc(var(--available-height, 600px) - 130px)) !important;
-  min-height: 230px !important;
-  max-height: 364px !important;
+  height: 344px !important;
+  min-height: 148px !important;
   background: var(--mp-card-bg) !important;
   border: 1px solid var(--mp-card-border) !important;
   border-radius: 14px !important;
@@ -126,6 +122,7 @@ div:has(> [data-model-picker-content]) > [data-model-picker-effort] {
   min-height: 0 !important;
   background: var(--mp-card-bg) !important;
   border: 1px solid var(--mp-card-border) !important;
+  margin-top: 8px !important;
   border-bottom: none !important;
   border-radius: 14px 14px 0 0 !important;
   overflow: visible !important;
@@ -192,6 +189,7 @@ div:has(> [data-model-picker-content]) > [data-model-picker-effort]:has([data-ef
 /* Card 2 bottom: compact footer row with single on/off toggles for Fast and Ultracode */
 div:has(> [data-model-picker-content]):has(> [data-model-picker-effort]) + div {
   position: relative !important;
+  flex-shrink: 0 !important;
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;

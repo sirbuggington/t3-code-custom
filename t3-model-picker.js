@@ -538,10 +538,26 @@
     }
   }
 
+  // A shiftable popover may get the full viewport as its available height.
+  // Keep the stacked cards on the trigger's side, including after a resize.
+  function fitPicker(content) {
+    const popup = content.closest('[data-slot="popover-popup"]');
+    if (!popup || !popup.querySelector('[data-model-picker-effort]')) return;
+    const trigger = Array.from(document.querySelectorAll(TRIGGER_SELECTOR)).find(isTriggerOpen);
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const below = popup.closest('[data-side]')?.dataset.side === 'bottom';
+    const space = below ? window.innerHeight - rect.bottom : rect.top;
+    // Leave room for the trigger gap and a window inset. In very short
+    // windows let the native positioner shift the scrollable picker.
+    popup.style.setProperty('--mp-anchor-space', Math.max(148, Math.floor(space) - 24) + 'px');
+  }
+
   function syncPickerQuotas() {
     const pickers = document.querySelectorAll('[data-model-picker-content]');
     if (pickers.length === 0) return;
 
+    pickers.forEach(fitPicker);
     const serverConfigs = readServerConfigsFromSidebar();
     const preferredEnvId = getActiveEnvironmentId();
     const { byInstanceId, byDriverDisplay } = collectProvidersIndex(serverConfigs, preferredEnvId);
@@ -655,6 +671,10 @@
     },
     true
   );
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('[data-model-picker-content]').forEach(fitPicker);
+  });
 
   // Refresh periodically while picker happens to stay open
   window.setInterval(() => {
