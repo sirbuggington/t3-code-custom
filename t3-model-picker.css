@@ -453,3 +453,75 @@ button[aria-label="Start voice input"],
 [data-chat-composer-form] span:has(> button[aria-label="Start voice input"]:only-child) {
   display: none !important;
 }
+
+/* One activity bar per uninterrupted stretch of work in the conversation. */
+.t3-act {
+  --act-dim: color-mix(in srgb, var(--foreground) 65%, transparent);
+  --act-line: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --act-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.t3-act-bar, .t3-act-row, .t3-act-bar button, .t3-act-detail {
+  display: flex; align-items: center; gap: .5rem;
+}
+.t3-act-bar {
+  position: relative; isolation: isolate; background: var(--act-hover);
+  border-radius: var(--radius); padding: 3px; gap: 3px;
+  flex-wrap: wrap;
+}
+.t3-act-bar button, .t3-act-row {
+  cursor: pointer; border-radius: var(--radius); text-align: start;
+  padding: .375rem .5rem; min-height: 2rem;
+}
+.t3-act-bar button:hover, .t3-act-row:hover { background: var(--act-hover); }
+.t3-act-bar button:focus-visible, .t3-act-row:focus-visible { outline: 2px solid var(--ring); }
+.t3-act-bar .t3-act-filter[aria-expanded=true] {
+  background: color-mix(in srgb,var(--foreground) 9%,transparent);
+  box-shadow: inset 0 0 0 1px var(--act-line);
+}
+.t3-act-bar .t3-act-all {
+  flex: 1 0 auto; justify-content: flex-end;
+  color: var(--act-dim); font-size: .75rem; gap: .3rem;
+}
+.t3-act-bar svg, .t3-act-row svg { width: 1rem; height: 1rem; flex: none; }
+.t3-act .t3-act-arrow { width: .875rem; height: .875rem; color: var(--act-dim); }
+.t3-act [aria-expanded=true] > .t3-act-arrow { transform: rotate(90deg); }
+.t3-act-row .t3-act-done { color: var(--success, #39ad82); width: .875rem; }
+.t3-act-events { margin: .25rem 0 .25rem .375rem; }
+.t3-act-event { position: relative; }
+.t3-act-event:not(:first-child)::before, .t3-act-event:not(:last-child)::after {
+  content: ""; position: absolute; inset-inline-start: calc(1rem - .5px);
+  width: 1px; background: var(--act-line); pointer-events: none;
+}
+.t3-act-event::before { top: 0; height: .45rem; }
+.t3-act-event::after { top: 1.85rem; bottom: 0; }
+.t3-act-row { width: 100%; min-height: 2.3rem; }
+.t3-act-row svg, .t3-act-hint, .t3-act-clock, .t3-act-time { color: var(--act-dim); }
+.t3-act-label, .t3-act-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3-act-label:has(+ .t3-act-hint) { flex: none; }
+.t3-act-time, .t3-act-clock, .t3-act-total {
+  margin-inline-start: auto; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.t3-act-detail { margin: 0 1.875rem .5rem 2rem; align-items: flex-start; flex-wrap: wrap; }
+.t3-act-body { min-width: 0; max-width: 100%; flex: 1 1 16rem; overflow-wrap: anywhere; }
+.t3-act-clock { font-size: .6875rem; }
+@container (max-width: 32rem) {
+  .t3-act-bar { gap: 1px; }
+  .t3-act-bar button, .t3-act-row { font-size: .8125rem; gap: .25rem; }
+  .t3-act-bar button { padding-inline: .25rem; }
+  .t3-act-bar .t3-act-all { font-size: .6875rem; }
+  .t3-act-bar svg { width: .875rem; }
+  .t3-act-events { margin-inline-start: 0; }
+}
+
+/* Make gaps clickable without letting the right-hand timer overlap a filter. */
+.t3-act-all::before { content: ""; position: absolute; inset: 0; }
+.t3-act-filter { position: relative; z-index: 1; }
+.t3-act-total[data-running]::before {
+  content: ""; display: inline-block; width: .4rem; height: .4rem; margin-inline-end: .3rem;
+  vertical-align: .1rem; background: var(--info, var(--primary)); border-radius: 50%;
+}

@@ -35,6 +35,7 @@ JUMP_REPLY_SRC = HOME / ".t3/tools/t3-usage-layout/t3-jump-to-reply.js"
 JUMP_REPLY_NAME = "t3-jump-to-reply.js"
 BQ_COPY_SRC = HOME / ".t3/tools/t3-usage-layout/t3-blockquote-copy.js"
 BQ_COPY_NAME = "t3-blockquote-copy.js"
+ACTIVITY_SRC = Path(__file__).with_name("t3-activity.js")
 STAMP_FILE = TARGET_DIR / ".t3-sync-stamp.json"
 MANIFEST_FILE = TARGET_DIR / ".t3-sync-manifest.json"
 LOCK_DIR = HOME / ".t3/tools/t3-usage-layout/.sync.lock"
@@ -82,6 +83,7 @@ def compute_stamp() -> dict:
     bq_copy_hash = hashlib.sha256(BQ_COPY_SRC.read_bytes()).hexdigest() if BQ_COPY_SRC.exists() else ""
     return {
         "appVersion": app_ver,
+        "activitySha256": hashlib.sha256(ACTIVITY_SRC.read_bytes()).hexdigest(),
         "asarSize": st.st_size,
         "asarMtimeNs": st.st_mtime_ns,
         "scriptSha256": script_hash,
@@ -152,6 +154,47 @@ def patch_index_html(html: str, short_hash: str, picker_css_hash: str, proj_colo
     return html + f"\n{tag_block}\n"
 
 
+def bridge_activity(data: bytes) -> bytes:
+    # Resolve Nightly's local component names. If an anchor changes, leave the
+    # entire native timeline intact instead of publishing a partial replacement.
+    name = rb'[\w$]+'
+
+    def one(pattern):
+        matches = list(re.finditer(pattern, data))
+        if len(matches) != 1:
+            raise ValueError(pattern[:65])
+        return matches[0]
+
+    try:
+        entry = one(rb'groupId:' + name + rb',hiddenCount:(' + name + rb')\.length,expanded:' + name + rb',(?=summary:)')
+        builder = one(rb'let (' + name + rb')=(' + name + rb'\(' + name + rb'\(' + name + rb','
+                      + name + rb',' + name + rb'\)\));return \1\.map\(\((' + name + rb'),(' + name
+                      + rb')\)=>\{if\(' + name + rb'\(\3\)&&' + name + rb'\(\1\[\4\+1\]\)\)'
+                      + rb'return\{\.\.\.\3,continuesWorkLog:!0\}')
+        render = one(rb'\.jsx\)\((' + name + rb'),\{anchorKey:(' + name + rb')\.id,groupedEntries:\2\.groupedEntries,isExpandedToolGroup:')
+        context = one(rb'groupAnchorKey:' + name + rb'\}=' + name + rb',' + name + rb'=\(0,(' + name
+                      + rb')\.use\)\((' + name + rb')\),.{1,100}?=(' + name + rb')\(\),\{threadRef:')
+        thought = one(rb'\.jsx\)\((' + name + rb'),\{entry:(' + name + rb'),isStreaming:' + name + rb'\(\2\)\},\2\.id\)')
+        inspect = one(rb'\.jsx\)\((' + name + rb'),\{projectedItem:' + name + rb'\.projectedItem,environmentId:'
+                      + name + rb'\.activeThreadEnvironmentId,cwd:' + name + rb'\.markdownCwd,workspaceRoot:' + name + rb',onOpenToolDiff:')
+        label = one(rb'function (' + name + rb')\((' + name + rb'),' + name + rb',' + name + rb'=' + name
+                    + rb'\)\{if\(\2\.itemType===`system_notice`\)return \2\.label;if\(\2\.itemType===`reasoning`')
+    except ValueError as error:
+        print(f"Timeline changed. Keeping T3's native activity rows: {error}", file=sys.stderr)
+        return data
+
+    edits = [
+        (entry.end(), entry.end(), b't3Entries:' + entry[1] + b','),
+        (*builder.span(2), b't3ActivityRows(' + builder[2] + b')'),
+        (*render.span(1), render[2] + b'.t3Activity?T3Activity:' + render[1]),
+    ]
+    for start, end, patch in sorted(edits, reverse=True):
+        data = data[:start] + patch + data[end:]
+    bind = (b'\nconst T3Activity=t3MakeActivity({React:%s,Context:%s,useText:%s,Thought:%s,Inspector:%s,labelFor:%s});\n'
+            % (*context.groups(), thought[1], inspect[1], label[1]))
+    return data + b'\n' + ACTIVITY_SRC.read_bytes() + bind
+
+
 def bridge_snooze(data: bytes) -> bytes:
     # Capture the same pair used by the native row menu. Nightly renames both.
     pair = re.search(
@@ -212,7 +255,7 @@ def sync_once(force: bool = False) -> str:
             dest = TARGET_DIR / rel
             expected_size = int(entry.get("size", 0))
 
-            if re.fullmatch(r"assets/main-[\w-]+\.js", rel):
+            if re.fullmatch(r"assets/(?:main|ReadOnlyThreadTimeline)-[\w-]+\.js", rel):
                 if entry.get("unpacked"):
                     original = (UNPACKED_CLIENT / rel).read_bytes()
                 else:
@@ -220,7 +263,8 @@ def sync_once(force: bool = False) -> str:
                     original = asar_f.read(expected_size)
                 if len(original) != expected_size:
                     raise IOError(f"Short read for {rel}")
-                atomic_write_bytes(dest, bridge_snooze(original))
+                patched = bridge_activity(original) if rel.startswith("assets/ReadOnlyThreadTimeline-") else bridge_snooze(original)
+                atomic_write_bytes(dest, patched)
                 written += 1
                 continue
 
