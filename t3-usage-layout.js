@@ -110,7 +110,11 @@
   function readBarReactMeta(btn) {
     try {
       const fKey = Object.keys(btn).find((k) => k.startsWith('__reactFiber$'));
-      let fiber = fKey ? btn[fKey] : null;
+      const start = fKey ? btn[fKey] : null;
+      // Read the committed tree. The button can point at a stale React alternate with an older quota snapshot.
+      const chain = start && typeof window.t3CurrentFiberChain === 'function' ? window.t3CurrentFiberChain(start) : null;
+      const committed = Array.isArray(chain) && chain.length > 0 ? chain : null;
+      let fiber = committed ? committed[0] : start;
       for (let i = 0; i < 16 && fiber; i++) {
         const props = fiber.memoizedProps;
         if (props && typeof props === 'object') {
@@ -135,6 +139,8 @@
             const usedPercent = win && typeof win.usedPercent === 'number' && Number.isFinite(win.usedPercent)
               ? win.usedPercent
               : null;
+            const windowId = win && typeof win.id === 'string' ? win.id.trim() : '';
+            const windowKind = win && typeof win.kind === 'string' ? win.kind.trim() : '';
             const resetsAt = win && typeof win.resetsAt === 'string' ? win.resetsAt : null;
             const windowDurationMins = win && typeof win.windowDurationMins === 'number' && Number.isFinite(win.windowDurationMins)
               ? win.windowDurationMins
@@ -152,13 +158,22 @@
                   resetsAtMs: typeof w.resetsAt === 'string' ? Date.parse(w.resetsAt) : NaN
                 }))
               : [];
-            return { accountKey, driver, displayName, instanceId, plan, email, checkedAtMs, allWindows, envLabels, sourceLabel, usedPercent, resetsAt, windowDurationMins };
+            return { accountKey, driver, displayName, instanceId, plan, email, checkedAtMs, allWindows, envLabels, sourceLabel, usedPercent, windowId, windowKind, resetsAt, windowDurationMins };
           }
         }
-        fiber = fiber.return;
+        fiber = committed ? committed[i + 1] : fiber.return;
       }
     } catch {}
-    return { accountKey: '', driver: '', displayName: '', instanceId: '', plan: '', email: '', checkedAtMs: 0, allWindows: [], envLabels: [], sourceLabel: '', usedPercent: null, resetsAt: null, windowDurationMins: null };
+    return { accountKey: '', driver: '', displayName: '', instanceId: '', plan: '', email: '', checkedAtMs: 0, allWindows: [], envLabels: [], sourceLabel: '', usedPercent: null, windowId: '', windowKind: '', resetsAt: null, windowDurationMins: null };
+  }
+
+  // Each Mac polls Gemini on its own schedule, so percentages and 5-hour resets drift apart for one account.
+  // Only two live, partly used weekly windows that reset at different times prove the accounts differ.
+  function haveConflictingWeeklyResets(a, b) {
+    const now = Date.now();
+    const isAnchored = (w) => w.kind === 'weekly' && w.usedPercent > 0 && w.resetsAtMs > now;
+    return a.allWindows.some((wa) => isAnchored(wa) && b.allWindows.some((wb) =>
+      wb.id === wa.id && isAnchored(wb) && Math.abs(wa.resetsAtMs - wb.resetsAtMs) > 120000));
   }
 
   // Detect duplicate copies of the exact same account across linked Macs (e.g. Antigravity has no email/fingerprint,
@@ -166,6 +181,7 @@
   function areAccountsSameQuotaMirror(a, b) {
     if (!a || !b || a.accLower !== b.accLower) return false;
     if (a.email && b.email && a.email !== b.email) return false;
+    if (a.driver === 'antigravity' && b.driver === 'antigravity') return !haveConflictingWeeklyResets(a, b);
     if (!a.allWindows.length || !b.allWindows.length) return false;
 
     const winKey = (w) => w.id || `${w.kind}:${w.label}`;
@@ -391,7 +407,39 @@
     // 1. Try reading active composer selection first (catches live model/sub switch even before sending!)
     const chatCol = document.querySelector('[data-chat-column="true"]');
     const formEl = chatCol ? (chatCol.querySelector('form') || chatCol) : null;
-    if (formEl) {
+    // The closed picker carries the selected account even before the first send.
+    const picker = chatCol?.querySelector('button[data-chat-provider-model-picker="true"]');
+    let fiber = getFiber(picker);
+    if (fiber) {
+      const chain = typeof window.t3CurrentFiberChain === 'function' ? window.t3CurrentFiberChain(fiber) : null;
+      if (Array.isArray(chain) && chain.length > 0) {
+        for (const node of chain) {
+          const props = node?.memoizedProps;
+          const traits = props?.isComposerOwned && props.footer?.props?.traits;
+          if (!traits?.instanceId) continue;
+          instanceId = traits.instanceId;
+          driver = traits.provider;
+          model = traits.model;
+          envId = traits.threadRef?.environmentId || '';
+          break;
+        }
+      } else {
+        let root = fiber;
+        while (root.return) root = root.return;
+        if (root.stateNode?.current && root.stateNode.current !== root) fiber = fiber.alternate;
+        for (; fiber; fiber = fiber.return) {
+          const props = fiber.memoizedProps;
+          const traits = props?.isComposerOwned && props.footer?.props?.traits;
+          if (!traits?.instanceId) continue;
+          instanceId = traits.instanceId;
+          driver = traits.provider;
+          model = traits.model;
+          envId = traits.threadRef?.environmentId || '';
+          break;
+        }
+      }
+    }
+    if (!instanceId && formEl) {
       const probeNodes = [formEl.querySelector('button[type="submit"]'), formEl, chatCol].filter(Boolean);
       for (const node of probeNodes) {
         let f = getFiber(node);
@@ -465,26 +513,23 @@
     }
   }
 
-  function doesBarMatchLastChat(reactMeta, provKey, cardFamilyIcon, visibleCountOnCard) {
-    if (!lastChatSub || !lastChatSub.driver) return false;
-    const targetProvSlug = driverToProviderSlug(lastChatSub.driver);
-    const barProvSlug = reactMeta.driver ? driverToProviderSlug(reactMeta.driver) : provKey;
-    if (barProvSlug !== targetProvSlug) return false;
-
-    if (targetProvSlug === 'antigravity' && lastChatSub.modelFamily && cardFamilyIcon) {
-      if (lastChatSub.modelFamily !== cardFamilyIcon) return false;
+  // Resolve one account for the entire provider, then reuse it across quota windows.
+  function activeAccountKey(provider) {
+    if (!lastChatSub?.driver || driverToProviderSlug(lastChatSub.driver) !== provider.key) return null;
+    const { instanceId, email, displayName } = lastChatSub;
+    const accounts = provider.accounts;
+    const direct = instanceId && accounts.find(a =>
+      a.instanceId === instanceId || a.reactKey?.endsWith(`:${instanceId}`));
+    if (direct) return direct.key;
+    const named = displayName && accounts.find(a => a.baseName.toLowerCase() === displayName.toLowerCase());
+    if (named) return named.key;
+    const byEmail = email && accounts.filter(a => a.email === email);
+    if (byEmail?.length === 1) return byEmail[0].key;
+    // Nightly can label the default PERSONAL subscription simply "Codex".
+    if (provider.key === 'codex' && (instanceId === 'codex' || displayName?.toLowerCase() === 'personal')) {
+      return accounts.find(a => /^(personal|codex)$/i.test(a.baseName))?.key ?? null;
     }
-
-    if (visibleCountOnCard <= 1) return true;
-    if (lastChatSub.instanceId) {
-      if (reactMeta.instanceId && reactMeta.instanceId === lastChatSub.instanceId) return true;
-      if (reactMeta.accountKey && reactMeta.accountKey.endsWith(`:${lastChatSub.instanceId}`)) return true;
-    }
-    if (lastChatSub.email && reactMeta.email && lastChatSub.email === reactMeta.email) return true;
-    if (lastChatSub.displayName && reactMeta.displayName) {
-      if (lastChatSub.displayName.toLowerCase() === reactMeta.displayName.toLowerCase()) return true;
-    }
-    return false;
+    return accounts.length === 1 && !accounts[0].instanceId ? accounts[0].key : null;
   }
 
   // --- Feature 2: Low-Quota Warning Dot on bottom-left Usage icon + Temporary 8s Notification ---
@@ -861,6 +906,88 @@
     }
   }
 
+  // Nightly numbers linked copies and substitutes a masked email for one
+  // of their names. Compare quota windows before those labels reach the UI.
+  window.__t3LimitRows = function limitRows(ledger, driver) {
+    if (driver !== 'antigravity') return ledger;
+    const kept = [];
+    for (const row of ledger.rows) {
+      const { account, cells } = row;
+      const name = [account.displayName, ledger.names.get(account.key)]
+        .find(value => value?.trim() && !value.includes('@'))?.trim().replace(/\s*·\s*\d+$/, '') || 'PERSONAL';
+      const candidate = {
+        row, name, driver, accLower: name.toLowerCase(), email: account.email?.trim().toLowerCase(),
+        checked: Date.parse(account.limits.checkedAt) || 0,
+        allWindows: cells.flatMap((cell, index) => cell ? [{
+          id: String(index), kind: cell.window.kind, usedPercent: 100 - cell.remaining,
+          resetsAtMs: cell.at ?? Date.parse(cell.window.resetsAt)
+        }] : [])
+      };
+      const mirror = kept.findIndex(other => areAccountsSameQuotaMirror(other, candidate));
+      if (mirror < 0) kept.push(candidate);
+      else if (candidate.checked > kept[mirror].checked) kept[mirror] = candidate;
+    }
+    const names = new Map();
+    for (const { row, name } of kept) names.set(row.account.key, name);
+    return { ...ledger, rows: kept.map(entry => entry.row), names };
+  };
+
+  // Render the current ledger's cells in the structure the saved layout uses.
+  // Keep account and window on this component for readBarReactMeta.
+  function LimitBar({ h, cell, name, used, color, now, toggle }) {
+    const pct = Math.round(used ? 100 - cell.remaining : cell.remaining);
+    const minutes = Math.ceil((cell.at - now) / 60000);
+    const reset = cell.stale ? 'Refresh needed' : !(minutes > 0 && Number.isFinite(minutes)) ? ''
+      : minutes >= 1440 ? Math.floor(minutes / 1440) + 'd ' + Math.floor(minutes / 60 % 24) + 'h'
+      : minutes >= 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes + 'm';
+    const chip = [cell.locked && 'Locked', reset].filter(Boolean).join(' · ');
+    const label = name + ': ' + pct + '% ' + (used ? 'used' : 'left') + (chip ? ' · ' + chip : '');
+    const tick = cell.timeLeft == null ? null : used ? 100 - cell.timeLeft : cell.timeLeft;
+    return h('button', { type: 'button', className: 'relative h-8 overflow-hidden rounded-md text-xs',
+      style: { background: 'var(--muted)' }, 'aria-label': label, title: label + ' · Account details', onClick: toggle },
+      h('div', { className: 'absolute inset-0' }, h('div', { className: 'absolute inset-0' },
+        h('div', { className: 'relative h-full', style: { width: pct + '%' } },
+          h('div', { className: 'absolute inset-0', style: { backgroundColor: color, opacity: 0.4 } })))),
+      tick != null && h('span', { className: 'absolute inset-y-0 w-px bg-foreground', style: { left: tick + '%' } }),
+      h('div', { className: 'relative flex items-center gap-1 px-2 @2xl/pool:flex' },
+        h('span', { className: 'truncate' }, name),
+        h('span', { className: 'font-semibold tabular-nums' }, pct + '%'),
+        chip && h('span', { className: 'ms-auto truncate' }, chip)));
+  }
+
+  window.__t3LimitCards = function LimitCards({ React, rows, fields, names, used, now, color, heading, native }) {
+    const h = React.createElement;
+    const [expanded, setExpanded] = React.useState(false);
+    const cards = fields.map(({ index, label, window: field }) => {
+      const members = rows.filter(row => row.cells[index]);
+      if (!members.length) return null;
+      const remaining = members.reduce((sum, row) => sum + row.cells[index].remaining, 0) / members.length;
+      const pct = Math.round(used ? 100 - remaining : remaining);
+      const pace = computeWeightedPace(members.map(row => ({ ...row.cells[index].window, weight: 1 })), now);
+      const bars = members.map(({ account, cells }) => h(LimitBar, {
+        key: account.key, h, account, cell: cells[index], window: cells[index].window,
+        name: names.get(account.key) || account.displayName || 'Account', used, color, now,
+        toggle: () => setExpanded(value => !value)
+      }));
+      const icon = pace && h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 },
+        h('path', { d: pace === 'ahead' ? 'M2 17l7-7 5 5 8-8m-6 0h6v6' : pace === 'under' ? 'M2 7l7 7 5-5 8 8m-6 0h6v-6' : 'M3 19a10 10 0 1 1 18 0M12 14l4-4' }));
+      return h('div', { key: field.kind + ':' + field.id, className: 'grid gap-2 rounded-xl border p-4' },
+        h('div', { className: 'flex flex-col gap-1' },
+          h('span', { className: 'text-sm font-medium' }, label),
+          h('div', { className: 'flex items-baseline gap-2' },
+            h('span', { className: 'text-3xl font-semibold tabular-nums' }, pct + '%'),
+            h('span', { className: 'inline-flex items-center gap-1' }, used ? 'used' : 'left',
+              h('span', { role: 'img', 'aria-label': pace ? pace + ' pace' : 'Pace unavailable' }, icon)))),
+        h('div', { className: '@container/pool min-w-0', style: { container: 'pool / inline-size' } },
+          h('div', { className: 'flex gap-1' }, bars)));
+    });
+    if (!cards.some(Boolean)) return native;
+    const [icon, title] = heading.props.children;
+    return h('section', { className: 'flex min-w-0 flex-col gap-3' },
+      h('div', null, h('h2', { className: 'flex items-center gap-2 text-sm font-medium' }, icon,
+        title === 'Claude Code' ? 'Claude' : title)), cards, expanded && native);
+  };
+
   function findUsageHeader() {
     return document.querySelector('header[class*="@container/usage-header"]');
   }
@@ -901,6 +1028,8 @@
         const bg = getComputedStyle(fillEl).backgroundColor;
         if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
           color = bg;
+        } else if (fillEl.style && fillEl.style.backgroundColor) {
+          color = fillEl.style.backgroundColor;
         }
       }
 
@@ -932,6 +1061,7 @@
             const entry = {
               identity,
               reactKey: reactMeta.accountKey,
+              instanceId: reactMeta.instanceId,
               accLower,
               baseName: accName,
               envLabel,
@@ -998,7 +1128,7 @@
           displayName = e.envLabel ? `${e.baseName} · ${e.envLabel}` : `${e.baseName} #${n}`;
         }
         keyByIdentity.set(e.identity, accKey);
-        accounts.push({ key: accKey, name: displayName, baseName: e.baseName, plan: e.plan, driver: e.driver, autoWeight: e.autoWeight });
+        accounts.push({ key: accKey, instanceId: e.instanceId, reactKey: e.reactKey, email: e.email, name: displayName, baseName: e.baseName, plan: e.plan, driver: e.driver, autoWeight: e.autoWeight });
       }
 
       liveProviders.push({ key, name, logoSvg, color, section: sec, cards, accounts, keyByIdentity, dedupedIdentities });
@@ -1072,9 +1202,61 @@
   }
 
   function cleanFamilyDisplayName(rawFamily) {
-    if (/^gemini\s+models$/i.test(rawFamily)) return 'Gemini';
-    if (/^claude\s+and\s+gpt\s+models$/i.test(rawFamily)) return 'Claude & GPT';
+    if (!rawFamily) return '';
+    if (/^gemini(?:\s+models)?$/i.test(rawFamily)) return 'Gemini';
+    if (/^claude\s+(?:and|&)\s+gpt(?:\s+models)?$/i.test(rawFamily)) return 'Claude & GPT';
     return rawFamily;
+  }
+
+  function normalizeWindowDisplayName(rawWindow, is5h) {
+    if (is5h && (/^session$/i.test(rawWindow) || /^5\s*[- ]?\s*h(?:ou)?r$/i.test(rawWindow) || /^5h$/i.test(rawWindow))) {
+      return '5-hour';
+    }
+    if (/^weekly$/i.test(rawWindow)) return 'Weekly';
+    if (/^monthly$/i.test(rawWindow)) return 'Monthly';
+    return rawWindow;
+  }
+
+  function parseCardLabel(rawText, providerKey, windowId, windowKind, windowDurationMins) {
+    const text = String(rawText || '').trim();
+    const sep = text.lastIndexOf(' · ');
+    let rawFamily = '';
+    let rawWindow = text;
+
+    if (sep > 0) {
+      rawFamily = text.slice(0, sep).trim();
+      rawWindow = text.slice(sep + 3).trim();
+    } else {
+      const tailMatch = text.match(/^(.+?)\s+(5\s*[- ]?\s*h(?:ou)?r|5h|session|weekly|monthly)$/i);
+      if (tailMatch) {
+        rawFamily = tailMatch[1].trim();
+        rawWindow = tailMatch[2].trim();
+      }
+    }
+
+    const is5h =
+      /\b5\s*[- ]?\s*h(?:ou)?r\b/i.test(rawWindow) ||
+      /^5h$/i.test(rawWindow) ||
+      /^session$/i.test(rawWindow) ||
+      (windowKind === 'session' && (!windowDurationMins || windowDurationMins === 300));
+
+    const idLow = String(windowId || '').toLowerCase();
+
+    // Nightly drops the "Gemini" prefix on Antigravity's primary pool ("Session" / "Weekly")
+    // while keeping space-separated labels ("Claude and GPT session" / "Claude and GPT weekly") for 3P.
+    if (providerKey === 'antigravity' && !rawFamily && (is5h || /^(?:weekly|monthly)$/i.test(rawWindow))) {
+      rawFamily = /^3p(?:[-_]|$)/.test(idLow) ? 'Claude and GPT' : 'Gemini';
+    }
+
+    const cleanFamily = cleanFamilyDisplayName(rawFamily);
+    let familyKey = cleanFamily.toLowerCase();
+    // Keep model-scoped weekly windows (e.g. Claude "seven_day_sonnet") in their own group
+    // so the account-wide 5-hour row stays directly underneath account-wide Weekly.
+    if (!familyKey && providerKey === 'claude' && /^seven_day_/.test(idLow)) {
+      familyKey = idLow;
+    }
+
+    return { rawFamily, cleanFamily, rawWindow, familyKey, is5h };
   }
 
   function detectFamilyIcon(rawFamily) {
@@ -1118,6 +1300,12 @@
     return { labelEl, statEl: null, pctEl: null, unitEl: null };
   }
 
+  function isResetChipEl(el) {
+    if (!el || el.tagName !== 'SPAN') return false;
+    const cls = el.getAttribute('class') || '';
+    return /\b(?:ms|ml|mr)-auto\b/.test(cls) || /\bbg-background\//.test(cls);
+  }
+
   function stampDom(live, cfg) {
     const isStock = cfg.density === 'stock';
     const hide5h = cfg.fiveHour === 'hide';
@@ -1130,6 +1318,7 @@
 
     live.providers.forEach((p, provIdx) => {
       const cfgProv = cfgProvByKey.get(p.key);
+      const activeKey = activeAccountKey(p);
       const cfgAccByKey = new Map(((cfgProv && cfgProv.accounts) || []).map((a) => [a.key, a]));
       const liveAccByKey = new Map((p.accounts || []).map((a) => [a.key, a]));
 
@@ -1141,38 +1330,44 @@
 
       // First pass: parse family + window for every card so we can order Weekly above 5-hour
       // within each model family (e.g. Gemini Weekly -> Gemini 5h, Claude & GPT Weekly -> 5h).
-      const familyIndexByKey = new Map();
-      const familyCounts = new Map();
       const cardInfos = p.cards.map((card, domIdx) => {
         const summary = card.firstElementChild;
         const roles = summary ? stampSummaryRoles(summary) : { labelEl: null, statEl: null, pctEl: null, unitEl: null };
         const { labelEl: labelSpan, statEl, pctEl, unitEl } = roles;
         if (summary) setAttrIfDiff(summary, 'data-t3-ul-summary', '1');
-        if (labelSpan) {
-          const t = (labelSpan.textContent || '').trim();
-          setAttrIfDiff(labelSpan, 'title', t || null);
-        }
 
         const rawText = (labelSpan && labelSpan.textContent ? labelSpan.textContent : '').trim();
-        const sep = rawText.lastIndexOf(' · ');
-        const rawFamily = sep > 0 ? rawText.slice(0, sep).trim() : '';
-        const rawWindow = sep > 0 ? rawText.slice(sep + 3).trim() : rawText;
-        const is5h =
-          /\b5\s*[- ]?\s*h(ou)?r\b/i.test(rawWindow) ||
-          /^5h$/i.test(rawWindow) ||
-          /^session$/i.test(rawWindow);
+        const firstBtn = card.querySelector('[class*="@container/pool"] button[aria-label]');
+        const firstMeta = firstBtn ? readBarReactMeta(firstBtn) : null;
+        const parsed = parseCardLabel(
+          rawText,
+          p.key,
+          firstMeta ? firstMeta.windowId : '',
+          firstMeta ? firstMeta.windowKind : '',
+          firstMeta ? firstMeta.windowDurationMins : null
+        );
 
-        const familyKey = rawFamily.toLowerCase();
-        if (!familyIndexByKey.has(familyKey)) {
-          familyIndexByKey.set(familyKey, familyIndexByKey.size);
-          familyCounts.set(familyKey, { primary: 0, fiveH: 0 });
-        }
-        const fIdx = familyIndexByKey.get(familyKey);
-        const counts = familyCounts.get(familyKey);
-        const order = is5h ? fIdx * 10 + 5 + counts.fiveH++ : fIdx * 10 + counts.primary++;
-
-        return { card, domIdx, labelSpan, statEl, pctEl, unitEl, rawText, rawFamily, rawWindow, familyKey, is5h, order };
+        return { card, domIdx, labelSpan, statEl, pctEl, unitEl, rawText, ...parsed, order: 0 };
       });
+
+      const familyDomOrder = [];
+      for (const info of cardInfos) {
+        if (!familyDomOrder.includes(info.familyKey)) familyDomOrder.push(info.familyKey);
+      }
+      if (p.key === 'antigravity') {
+        const agRank = (k) => (k === 'gemini' ? 0 : k === 'claude & gpt' ? 1 : 2);
+        familyDomOrder.sort((a, b) => agRank(a) - agRank(b));
+      }
+      const familyIndexByKey = new Map(familyDomOrder.map((k, idx) => [k, idx]));
+      const familyCounts = new Map();
+      for (const info of cardInfos) {
+        const fIdx = familyIndexByKey.get(info.familyKey);
+        if (!familyCounts.has(info.familyKey)) {
+          familyCounts.set(info.familyKey, { primary: 0, fiveH: 0 });
+        }
+        const counts = familyCounts.get(info.familyKey);
+        info.order = info.is5h ? fIdx * 10 + 5 + counts.fiveH++ : fIdx * 10 + counts.primary++;
+      }
 
       const sortedVisible = [...cardInfos]
         .sort((a, b) => (isStock ? a.domIdx - b.domIdx : a.order - b.order))
@@ -1191,10 +1386,10 @@
       }
 
       for (const info of cardInfos) {
-        const { card, labelSpan, statEl, pctEl, unitEl, rawFamily, rawWindow, familyKey, is5h, order } = info;
+        const { card, labelSpan, statEl, pctEl, unitEl, rawText, rawFamily, cleanFamily, rawWindow, familyKey, is5h, order } = info;
         const isPaired5h = is5h && primaryFamilies.has(familyKey);
-        const icon = !isStock && !isPaired5h ? detectFamilyIcon(rawFamily) : null;
-        const cardFamilyIcon = detectFamilyIcon(rawFamily);
+        const cardFamilyIcon = detectFamilyIcon(cleanFamily || rawFamily);
+        const icon = !isStock && !isPaired5h ? cardFamilyIcon : null;
         const showUsed = /\bused\b/i.test((unitEl && unitEl.textContent) || '');
 
         usedCardOrders.add(order);
@@ -1207,17 +1402,20 @@
         setAttrIfDiff(card, 'data-t3-ul-paired-5h', isPaired5h ? '1' : null);
 
         if (labelSpan) {
+          const displayWindow = normalizeWindowDisplayName(rawWindow, is5h);
+          const tooltip = !isStock && cleanFamily && displayWindow
+            ? `${cleanFamily} · ${displayWindow}`
+            : rawText;
+          setAttrIfDiff(labelSpan, 'title', tooltip || null);
           setAttrIfDiff(labelSpan, 'data-t3-ul-family-icon', icon);
           if (!isStock && isPaired5h) {
             setAttrIfDiff(labelSpan, 'data-t3-ul-display-only', '↳ 5-hour');
             setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-head', null);
             setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-tail', null);
-          } else if (rawFamily && rawWindow) {
-            const head = isStock ? rawFamily : cleanFamilyDisplayName(rawFamily);
-            const tail = !isStock && is5h && /^session$/i.test(rawWindow) ? '5-hour' : rawWindow;
+          } else if (!isStock && cleanFamily && rawWindow) {
             setAttrIfDiff(labelSpan, 'data-t3-ul-display-only', null);
-            setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-head', head);
-            setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-tail', tail);
+            setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-head', cleanFamily);
+            setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-tail', displayWindow);
           } else if (!isStock && is5h && /^session$/i.test(rawWindow)) {
             setAttrIfDiff(labelSpan, 'data-t3-ul-display-only', '5-hour');
             setAttrIfDiff(labelSpan, 'data-t3-ul-lbl-head', null);
@@ -1273,9 +1471,15 @@
                 const weight = resolveAccountWeight(accCfg, liveAcc);
                 const pctVal = parseBarPct(ch, showUsed, reactMeta);
                 const barRow = ch.querySelector(':scope > div[class*="@2xl/pool:flex"]');
+                if (barRow) {
+                  for (const child of Array.from(barRow.children)) {
+                    setAttrIfDiff(child, 'data-t3-ul-chip', isResetChipEl(child) ? '1' : null);
+                  }
+                }
                 if (!isHiddenAcc) {
                   visibleBars.push({
                     btn: ch,
+                    accKey,
                     barRow,
                     accDisplay: (liveAcc && liveAcc.name) || accDisplay,
                     weight,
@@ -1290,12 +1494,29 @@
                   if (barRow) setAttrIfDiff(barRow, 'data-t3-ul-solo-pct', null);
                 }
 
-                // Stamp bar's internal fill + pace tick without mutating inline React styles
+                // Stamp bar's internal fill + pace tick without mutating inline React styles.
+                // Nightly 6761 removed the clip-path innerGap wrapper (firstWrap -> fillEl -> fillBg);
+                // older builds and LimitBar still have firstWrap -> innerGap -> fillEl -> fillBg.
                 const firstWrap = ch.firstElementChild;
                 if (firstWrap && firstWrap.tagName === 'DIV') {
-                  const innerGap = firstWrap.firstElementChild;
-                  const fillEl = innerGap && innerGap.tagName === 'DIV' ? innerGap.firstElementChild : null;
-                  const fillBg = fillEl && fillEl.tagName === 'DIV' ? fillEl.firstElementChild : null;
+                  let fillBg = firstWrap.querySelector('div[style*="background-color"]');
+                  let fillEl = fillBg && fillBg.parentElement && fillBg.parentElement !== firstWrap && fillBg.parentElement.tagName === 'DIV'
+                    ? fillBg.parentElement
+                    : null;
+                  if (!fillEl || !fillBg) {
+                    const inner = firstWrap.firstElementChild;
+                    if (inner && inner.tagName === 'DIV') {
+                      if (inner.style.width && inner.firstElementChild && inner.firstElementChild.tagName === 'DIV') {
+                        fillEl = inner;
+                        fillBg = inner.firstElementChild;
+                      } else if (inner.firstElementChild && inner.firstElementChild.tagName === 'DIV') {
+                        fillEl = inner.firstElementChild;
+                        fillBg = fillEl.firstElementChild && fillEl.firstElementChild.tagName === 'DIV'
+                          ? fillEl.firstElementChild
+                          : null;
+                      }
+                    }
+                  }
                   if (fillEl) {
                     const w = fillEl.style.width || '';
                     const isZero = w === '0%' || w === '0px' || parseFloat(w) === 0;
@@ -1304,6 +1525,13 @@
                   }
                   if (fillBg) {
                     setAttrIfDiff(fillBg, 'data-t3-ul-fill-bg', '1');
+                    setAttrIfDiff(fillBg, 'data-t3-ul-fill', null);
+                    setAttrIfDiff(fillBg, 'data-t3-ul-zero', null);
+                  }
+                  for (const sub of Array.from(firstWrap.children)) {
+                    if (sub.tagName === 'SPAN' && sub.style.left && sub.children.length > 0) {
+                      setAttrIfDiff(sub, 'data-t3-ul-tick-notch', '1');
+                    }
                   }
                 }
 
@@ -1326,7 +1554,8 @@
 
         // Mark active-chat matching bar(s) for smooth spotlight highlight on Usage open
         for (const b of visibleBars) {
-          const isMatch = doesBarMatchLastChat(b.reactMeta, p.key, cardFamilyIcon, visibleBars.length);
+          const isMatch = b.accKey === activeKey && (p.key !== 'antigravity' ||
+            !lastChatSub.modelFamily || !cardFamilyIcon || lastChatSub.modelFamily === cardFamilyIcon);
           setAttrIfDiff(b.btn, 'data-t3-ul-active-chat', isMatch ? '1' : null);
           if (isMatch) matchedAnyActiveChatBar = true;
         }
@@ -1342,7 +1571,7 @@
           const solo = visibleBars[0];
           if (solo && solo.barRow) {
             const hasInBarText = Array.from(solo.barRow.children).some(
-              (el) => !/\bms-auto\b/.test(el.getAttribute('class') || '') && (el.textContent || '').trim().length > 0
+              (el) => !isResetChipEl(el) && (el.textContent || '').trim().length > 0
             );
             const pctFallback =
               solo.pctVal !== null
@@ -1494,10 +1723,11 @@
     const BAR = '[data-t3-ul-bar="1"]';
     const BAR_ROW = `${BAR} > div[class*="@2xl/pool:flex"]`;
     const BAR_IDX = `${BAR} > span[class*="@2xl/pool:hidden"]`;
-    const CHIP = `${BAR_ROW} > span[class*="ms-auto"]`;
+    const CHIP = `${BAR_ROW} > span:is([data-t3-ul-chip="1"], [class*="ms-auto"])`;
     const FILL = '[data-t3-ul-fill="1"]';
     const FILL_BG = '[data-t3-ul-fill-bg="1"]';
     const TICK = '[data-t3-ul-tick="1"]';
+    const TICK_NOTCH = '[data-t3-ul-tick-notch="1"]';
 
     const oneLineSummary = [
       `${SUM} { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 6px !important; }`,
@@ -1654,8 +1884,8 @@
     o.push('[data-t3-ul-bars="1"] { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; align-items: center !important; }');
     o.push('[data-t3-ul-bars="1"] > :not(button) { flex: 0 0 100% !important; grid-column: 1 / -1 !important; }');
     o.push(`${BAR} { flex: 1 1 0 !important; min-width: 44px !important; grid-column: auto !important; grid-row: auto !important; height: ${d.barH}px !important; border-radius: ${d.barRadius}px !important; overflow: hidden !important; }`);
+    o.push(`${BAR} > div:first-child { border-radius: inherit !important; }`);
     o.push(`${CARD_5H} ${BAR} { height: ${d.bar5hH}px !important; border-radius: ${d.bar5hRadius}px !important; }`);
-    o.push(`${CARD_5H} ${BAR} > div:first-child { border-radius: inherit !important; }`);
     o.push('[data-t3-ul-mobile-row="1"] { flex: 0 0 100% !important; order: 200 !important; grid-column: 1 / -1 !important; grid-row: auto !important; }');
 
     // Show in-bar labels sooner than stock 42rem; keep each flex-wrapped bar wide enough for name + % + reset chip
@@ -1673,15 +1903,16 @@
     // Foreground text + chips (z-index: 2, cleanly below pace tick z-index: 4)
     o.push(`${BAR_ROW} { z-index: 2 !important; gap: 5px !important; padding-inline: 7px 5px !important; font-size: ${d.barText}px !important; line-height: 1 !important; }`);
     o.push(`${CARD_5H} ${BAR_ROW} { gap: 5px !important; padding-inline: 6px 4px !important; font-size: ${d.bar5hText}px !important; }`);
-    o.push(`${BAR_ROW} > span:not([class*="ms-auto"]) { text-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.85) !important; }`);
-    o.push(`${CHIP} { font-size: ${d.chip}px !important; line-height: ${d.chipLh}px !important; padding: ${d.chipPad} !important; gap: 3px !important; border-radius: 4px !important; background: color-mix(in oklch, var(--background) 82%, transparent) !important; flex-shrink: 1 !important; }`);
+    o.push(`${BAR_ROW} > span:not([data-t3-ul-chip="1"]):not([class*="ms-auto"]) { text-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.85) !important; }`);
+    o.push(`${CHIP} { margin-inline-start: auto !important; margin-inline-end: 0 !important; max-width: none !important; font-size: ${d.chip}px !important; line-height: ${d.chipLh}px !important; padding: ${d.chipPad} !important; gap: 3px !important; border-radius: 4px !important; background: color-mix(in oklch, var(--background) 82%, transparent) !important; flex-shrink: 1 !important; }`);
     o.push(`${CHIP} svg { width: 10px !important; height: 10px !important; }`);
     o.push(`${CARD_5H} ${CHIP} { font-size: ${d.chip5h}px !important; line-height: ${d.chip5hLh}px !important; padding: ${d.chip5hPad} !important; border-radius: 3.5px !important; }`);
     o.push(`${CARD_5H} ${CHIP} svg { width: 9px !important; height: 9px !important; }`);
 
-    // Pace tick ALWAYS ON TOP of chips & text with crisp dark halo
-    o.push(`${TICK} { z-index: 4 !important; width: 2px !important; top: 2px !important; bottom: 2px !important; opacity: 0.95 !important; box-shadow: 0 0 0 1px rgba(8, 12, 18, 0.52), 0 0 4px rgba(0, 0, 0, 0.72) !important; pointer-events: none !important; }`);
-    o.push(`${CARD_5H} ${TICK} { width: 1.5px !important; top: 1.5px !important; bottom: 1.5px !important; opacity: 0.9 !important; }`);
+    // Pace tick ALWAYS ON TOP of chips & text with crisp dark halo (both legacy single-span and Nightly 6761 notch wrapper)
+    o.push(`${TICK}, ${TICK_NOTCH} { z-index: 4 !important; width: 2px !important; inset-block: 2px !important; top: 2px !important; bottom: 2px !important; background-color: var(--foreground) !important; border-radius: 9999px !important; opacity: 0.95 !important; box-shadow: 0 0 0 1px rgba(8, 12, 18, 0.52), 0 0 4px rgba(0, 0, 0, 0.72) !important; pointer-events: none !important; }`);
+    o.push(`${CARD_5H} :is(${TICK}, ${TICK_NOTCH}) { width: 1.5px !important; inset-block: 1.5px !important; top: 1.5px !important; bottom: 1.5px !important; opacity: 0.9 !important; }`);
+    o.push(`${TICK_NOTCH} > span { display: none !important; }`);
 
     // Organic morphing liquid fill strictly inside filled bar + inward glow (zero bleed into striped empty track)
     o.push(`${FILL} { border-radius: inherit !important; }`);
@@ -2660,12 +2891,23 @@
     document.querySelectorAll(`[${BTN_ATTR}]`).forEach((b) => b.remove());
   }
 
+  // T3 restores keyboard focus to the whole timeline on return from Usage.
+  // Clear only that restoration ring, leaving focus and normal keyboard navigation intact.
+  function clearReturnRing() {
+    const el = document.activeElement;
+    if (el?.matches('[data-workspace-area="conversation"], [data-workspace-area="conversation"] .messages-timeline-scroll')) {
+      el.removeAttribute('data-workspace-keyboard-focus');
+    }
+  }
+
   function sync() {
     const store = readSidebarStoreFromFiber();
     const live = discoverLiveUsage();
     if (!live) {
       if (wasUsageOpen) {
         wasUsageOpen = false;
+        clearReturnRing();
+        requestAnimationFrame(clearReturnRing);
         spotlightPhase = 'idle';
         clearTimeout(spotlightTimer);
         spotlightTimer = null;
@@ -2685,7 +2927,7 @@
       spotlightTimer = setTimeout(() => {
         spotlightPhase = 'settled';
         scheduleSync();
-      }, 1600);
+      }, 800);
     }
 
     syncQuotaWatch(store);

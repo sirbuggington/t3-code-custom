@@ -1,31 +1,13 @@
 (() => {
   'use strict';
 
-  if (window.__t3ModelPickerHoverInstalled) return;
-  window.__t3ModelPickerHoverInstalled = true;
+  if (window.__t3ModelPickerInstalled) return;
+  window.__t3ModelPickerInstalled = true;
 
-  // =========================================================================
-  // 1. Hover-to-open Model Picker (0.2s delay)
-  // =========================================================================
-  const HOVER_DELAY_MS = 200;
   const TRIGGER_SELECTOR = 'button[data-chat-provider-model-picker="true"]';
+
   const BLOCKING_POPUP_SELECTOR =
     '[data-model-picker-content], [data-slot="dialog-popup"], [data-slot="popover-popup"], [role="menu"]';
-
-  let hoveredBtn = null;
-  let hoverTimer = null;
-
-  function clearHoverTimer() {
-    if (hoverTimer !== null) {
-      window.clearTimeout(hoverTimer);
-      hoverTimer = null;
-    }
-  }
-
-  function resetHover() {
-    clearHoverTimer();
-    hoveredBtn = null;
-  }
 
   function isTriggerOpen(btn) {
     if (!btn) return false;
@@ -48,69 +30,8 @@
     return false;
   }
 
-  function canAutoOpen(btn) {
-    if (!btn || !btn.isConnected) return false;
-    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
-    if (!document.hasFocus()) return false;
-    if (isTriggerOpen(btn)) return false;
-    if (hasVisibleBlockingPopup()) return false;
-    try {
-      if (!btn.matches(':hover')) return false;
-    } catch {}
-    return true;
-  }
-
-  function findTrigger(node) {
-    return node instanceof Element ? node.closest(TRIGGER_SELECTOR) : null;
-  }
-
-  document.addEventListener(
-    'pointerover',
-    (e) => {
-      if (e.pointerType === 'touch') return;
-      if (e.buttons !== 0) return;
-      const btn = findTrigger(e.target);
-      if (!btn) return;
-      if (btn === hoveredBtn) return;
-
-      resetHover();
-      hoveredBtn = btn;
-
-      if (!canAutoOpen(btn)) return;
-
-      hoverTimer = window.setTimeout(() => {
-        hoverTimer = null;
-        if (hoveredBtn !== btn) return;
-        if (!canAutoOpen(btn)) return;
-        btn.click();
-      }, HOVER_DELAY_MS);
-    },
-    true
-  );
-
-  document.addEventListener(
-    'pointerout',
-    (e) => {
-      if (!hoveredBtn) return;
-      const related = e.relatedTarget instanceof Node ? e.relatedTarget : null;
-      if (related && hoveredBtn.contains(related)) return;
-      resetHover();
-    },
-    true
-  );
-
-  // Cancel pending hover-open if user clicks, types, scrolls, or leaves the window.
-  document.addEventListener('pointerdown', clearHoverTimer, true);
-  document.addEventListener('click', clearHoverTimer, true);
-  document.addEventListener('keydown', clearHoverTimer, true);
-  document.addEventListener('wheel', clearHoverTimer, { capture: true, passive: true });
-  window.addEventListener('blur', resetHover);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetHover();
-  });
-
   // =========================================================================
-  // 2. Live Quota % in Model Picker (Option A: % under each icon + header)
+  // Live Quota % in Model Picker (Option A: % under each icon + header)
   // =========================================================================
   const PROV_LABELS = {
     codex: 'Codex',
@@ -129,32 +50,39 @@
   }
 
   // The picker keeps the active model and draft target in its footer props,
-  // even when closed. Read the committed tree, not the previous React render.
+  // even when closed. Read the committed tree, not a stale React alternate.
   function currentPickerTraits(button) {
-    for (let node = getFiber(button); node; node = node.return) {
+    const start = getFiber(button);
+    if (!start) return;
+    const chain = typeof window.t3CurrentFiberChain === 'function' ? window.t3CurrentFiberChain(start) : null;
+    if (Array.isArray(chain) && chain.length > 0) {
+      for (const node of chain) {
+        const props = node?.memoizedProps;
+        if (!props?.isComposerOwned || !props.footer) continue;
+        if (props.disabled || props.selectedModels || props.multipleModelSelections) return;
+        const traits = props.footer?.props?.traits;
+        if (traits) return { ...traits, draftStore: props.t3DraftStore };
+      }
+      return;
+    }
+    for (let node = start; node; node = node.return) {
       if (!node.memoizedProps?.isComposerOwned || !node.memoizedProps.footer) continue;
       let root = node;
       while (root.return) root = root.return;
       const current = root.stateNode?.current === root ? node : node.alternate;
       const props = current?.memoizedProps;
       if (props?.disabled || props?.selectedModels || props?.multipleModelSelections) return;
-      return props?.footer?.props?.traits;
+      const traits = props?.footer?.props?.traits;
+      if (traits) return { ...traits, draftStore: props.t3DraftStore };
     }
   }
 
-  // Use the same store and change callback as the speed buttons. The module
-  // hash and export names change on Nightly updates.
-  let draftStore;
-  async function toggleFastMode(button) {
-    if (!draftStore) {
-      const link = document.querySelector('link[rel="modulepreload"][href*="/assets/diffRendering-"][href$=".js"]');
-      if (!link || new URL(link.href).origin !== location.origin) return;
-      const runtime = await import(link.href);
-      draftStore = Object.values(runtime).find(store =>
-        typeof store?.subscribe === 'function' && typeof store.getState?.()?.setProviderModelOptions === 'function');
-    }
-    if (!draftStore || !button.isConnected) return;
+  // ChatView supplies its own draft store. Never import a second copy or
+  // consume the shortcut when the active model has no speed control.
+  function toggleFastMode(button) {
     const traits = currentPickerTraits(button);
+    const store = traits?.draftStore?.getState?.();
+    if (!button.isConnected || typeof store?.setProviderModelOptions !== 'function') return;
     const target = traits?.threadRef ?? traits?.draftId;
     if (!target) return;
     const { provider, instanceId, model, models, modelOptions = [], reportedModelSelection } = traits;
@@ -176,8 +104,9 @@
       value = current === fast.id || current === 'ultrafast' ? normal.id : fast.id;
     }
     const next = [...modelOptions.filter(o => o.id !== speed.id), { id: speed.id, value }];
-    draftStore.getState().setProviderModelOptions(target, provider, next, { instanceId, model, persistSticky: true });
+    store.setProviderModelOptions(target, provider, next, { instanceId, model, persistSticky: true });
     traits.onDraftModelOptionsChange?.();
+    return true;
   }
 
   window.addEventListener('keydown', (event) => {
@@ -190,9 +119,12 @@
       (el === document.body ? document : null);
     const buttons = [...(scope?.querySelectorAll(TRIGGER_SELECTOR) ?? [])].filter(b => b.getClientRects().length);
     if (buttons.length !== 1 || buttons[0].disabled || isTriggerOpen(buttons[0])) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (!event.repeat) toggleFastMode(buttons[0]).catch(() => console.warn('T3: could not toggle Fast Mode'));
+    if (event.repeat) return;
+    try {
+      if (!toggleFastMode(buttons[0])) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } catch { console.warn('T3: could not toggle Fast Mode'); }
   }, true);
 
   function escapeHtml(str) {
@@ -538,10 +470,26 @@
     }
   }
 
+  // A shiftable popover may get the full viewport as its available height.
+  // Keep the stacked cards on the trigger's side, including after a resize.
+  function fitPicker(content) {
+    const popup = content.closest('[data-slot="popover-popup"]');
+    if (!popup || !popup.querySelector('[data-model-picker-effort]')) return;
+    const trigger = Array.from(document.querySelectorAll(TRIGGER_SELECTOR)).find(isTriggerOpen);
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const below = popup.closest('[data-side]')?.dataset.side === 'bottom';
+    const space = below ? window.innerHeight - rect.bottom : rect.top;
+    // Leave room for the trigger gap and a window inset. In very short
+    // windows let the native positioner shift the scrollable picker.
+    popup.style.setProperty('--mp-anchor-space', Math.max(148, Math.floor(space) - 24) + 'px');
+  }
+
   function syncPickerQuotas() {
     const pickers = document.querySelectorAll('[data-model-picker-content]');
     if (pickers.length === 0) return;
 
+    pickers.forEach(fitPicker);
     const serverConfigs = readServerConfigsFromSidebar();
     const preferredEnvId = getActiveEnvironmentId();
     const { byInstanceId, byDriverDisplay } = collectProvidersIndex(serverConfigs, preferredEnvId);
@@ -655,6 +603,10 @@
     },
     true
   );
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('[data-model-picker-content]').forEach(fitPicker);
+  });
 
   // Refresh periodically while picker happens to stay open
   window.setInterval(() => {

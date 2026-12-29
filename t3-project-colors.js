@@ -173,6 +173,58 @@
     } catch {}
   }
 
+  // Drawers also show projects whose native rows aren't mounted. Share the
+  // native markup and theme color, without persisting a theme-specific override.
+  const savedIcons = new Map();
+  let iconHost, renderIcons, colorCtx;
+  function savedProjectIcon(project) {
+    const icon = project?.projectIcon;
+    if (project?.isScratch || !['lucide', 'monogram', 'emoji'].includes(icon?.kind) ||
+        !window.t3ProjectIconRenderer) return null;
+    if (!iconHost) {
+      iconHost = document.createElement('div');
+      iconHost.hidden = true;
+      document.body.append(iconHost);
+      renderIcons = window.t3ProjectIconRenderer(iconHost);
+    }
+    const key = JSON.stringify(icon);
+    let entry = savedIcons.get(key);
+    if (!entry) {
+      entry = { icon, index: savedIcons.size };
+      savedIcons.set(key, entry);
+      renderIcons(Array.from(savedIcons.values(), item => item.icon));
+    }
+    const el = iconHost.children[entry.index]?.firstElementChild;
+    if (!el) return null;
+    const svg = el.querySelector('svg');
+    const dark = document.documentElement.classList.contains('dark');
+    if (entry.el !== el || entry.svg !== svg || entry.dark !== dark) {
+      // Convert the native SVG's currentColor (often OKLCH) to sRGB for
+      // the existing outlines and contrast-adjusted bubble shading.
+      let color = null;
+      if (svg && icon.color) {
+        if (!colorCtx) {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          colorCtx = canvas.getContext('2d', { willReadFrequently: true });
+        }
+        if (colorCtx) {
+          const computed = getComputedStyle(svg).color;
+          if (computed && computed !== 'transparent' && computed !== 'rgba(0, 0, 0, 0)') {
+            colorCtx.clearRect(0, 0, 1, 1);
+            colorCtx.fillStyle = computed;
+            colorCtx.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+            if (a > 0) color = { hex: rgbToHex(r, g, b), rgb: [r, g, b].join(', ') };
+          }
+        }
+      }
+      Object.assign(entry, { el, svg, dark, html: el.outerHTML, color });
+    }
+    return entry;
+  }
+  window.t3SavedProjectIcon = savedProjectIcon;
+
   function sampleImageColor(img) {
     if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return null;
     try {
@@ -255,19 +307,89 @@
     return best ? calibrateForDarkUi(best[0], best[1], best[2]) : null;
   }
 
+  // Walk down from FiberRoot.current so React bailouts never leave us on a
+  // stale alternate parent or sibling chain (which causes color/sidebar flicker).
+  function resolveCurrentFiberChain(start) {
+    if (!start) return null;
+    const up = [];
+    let cur = start;
+    let hostRoot = null;
+    while (cur && up.length < 512) {
+      up.push(cur);
+      if (cur.tag === 3 && cur.stateNode && cur.stateNode.current) {
+        hostRoot = cur.stateNode.current;
+        break;
+      }
+      cur = cur.return;
+    }
+    if (!hostRoot) return null;
+    const chain = [hostRoot];
+    let parent = hostRoot;
+    for (let i = up.length - 2; i >= 0; i--) {
+      const a = up[i];
+      const b = a.alternate;
+      let matched = null;
+      if (parent.child === a) {
+        matched = a;
+      } else if (b && parent.child === b) {
+        matched = b;
+      } else {
+        let steps = 0;
+        for (let ch = parent.child; ch && steps++ < 10000; ch = ch.sibling) {
+          if (ch === a || (b && ch === b)) {
+            matched = ch;
+            break;
+          }
+        }
+      }
+      if (!matched) return null;
+      chain.push(matched);
+      parent = matched;
+    }
+    chain.reverse();
+    return chain;
+  }
+
+  function currentFiberChain(fiber) {
+    if (!fiber) return [];
+    const chain =
+      resolveCurrentFiberChain(fiber) ||
+      (fiber.alternate ? resolveCurrentFiberChain(fiber.alternate) : null);
+    if (chain) return chain;
+    const out = [];
+    let cur = fiber;
+    while (cur && out.length < 64) {
+      out.push(cur);
+      cur = cur.return;
+    }
+    return out;
+  }
+  window.t3CurrentFiberChain = currentFiberChain;
+
+  function currentProjectFiber(fiber) {
+    if (!fiber) return fiber;
+    const chain =
+      resolveCurrentFiberChain(fiber) ||
+      (fiber.alternate ? resolveCurrentFiberChain(fiber.alternate) : null);
+    return chain ? chain[0] : fiber;
+  }
+  window.t3CurrentProjectFiber = currentProjectFiber;
+
   function readProjectFromFiber(el) {
+    if (!el || !el.isConnected) return null;
     try {
       const fKey = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-      let fiber = fKey ? el[fKey] : null;
-      for (let i = 0; i < 28 && fiber; i++) {
-        const p = fiber.memoizedProps;
+      if (!fKey) return null;
+      const chain = currentFiberChain(el[fKey]);
+      const limit = Math.min(chain.length, 64);
+      for (let i = 0; i < limit; i++) {
+        const p = chain[i] && chain[i].memoizedProps;
         if (p && typeof p === 'object') {
           const proj = p.activeProject || p.project || (p.card && p.card.project);
           if (proj && typeof proj === 'object' && ('title' in proj || 'id' in proj || 'isScratch' in proj)) {
             return proj;
           }
         }
-        fiber = fiber.return;
       }
     } catch {}
     return null;
@@ -284,9 +406,30 @@
     return { key, title };
   }
 
+  function findLogoMedia(containerEl) {
+    if (!containerEl) return { img: null, svg: null };
+    if (containerEl.tagName === 'IMG') return { img: containerEl, svg: null };
+    if (containerEl.tagName === 'svg' || containerEl.tagName === 'SVG') return { img: null, svg: containerEl };
+    const isSidebarRow = containerEl.hasAttribute('data-sidebar-row');
+    const isRowNoise = (node) =>
+      isSidebarRow &&
+      !!(
+        node.closest('[class*="sidebar-status-slot"]') ||
+        node.closest('[role="img"][aria-label]') ||
+        node.closest('button')
+      );
+    for (const img of containerEl.querySelectorAll('img')) {
+      if (!isRowNoise(img)) return { img, svg: null };
+    }
+    if (!isSidebarRow) {
+      const svg = containerEl.querySelector('svg');
+      if (svg) return { img: null, svg };
+    }
+    return { img: null, svg: null };
+  }
+
   function resolveColorForElement(projKey, containerEl) {
-    const img = containerEl ? containerEl.querySelector('img') : null;
-    const svg = !img && containerEl ? containerEl.querySelector('svg') : null;
+    const { img, svg } = findLogoMedia(containerEl);
     const sig = img ? `img:${img.currentSrc || img.src || ''}` : svg ? 'svg' : 'none';
 
     const cached = memCache.get(projKey);
@@ -334,11 +477,62 @@
     }
   }
 
-  function buildStyles(activeKeys) {
+  function copiedThreadSource({ environmentId, threadId }) {
+    const key = CSS.escape(environmentId + ':' + threadId);
+    const row = document.querySelector(`[data-thread-item="${key}"] [data-sidebar-row]`);
+    if (row) return row;
+    // A collapsed folder can leave only the chat column mounted.
+    for (const col of document.querySelectorAll('[data-chat-column="true"]')) {
+      const fiberKey = Object.keys(col).find(k => k.startsWith('__reactFiber$'));
+      for (const f of (fiberKey ? currentFiberChain(col[fiberKey]) : [])) {
+        const p = f.memoizedProps;
+        const ref = p?.threadRef || p?.thread || p;
+        if (ref?.environmentId === environmentId && (ref.threadId || ref.id) === threadId) return col;
+      }
+    }
+    return null;
+  }
+
+  window.t3ThreadCopied = (record, title) => {
+    if (!record?.threadId || !document.body) return false;
+    const source = copiedThreadSource(record);
+    const accent = source && getComputedStyle(source).getPropertyValue('--t3pc-c').trim();
+    const toast = document.createElement('div');
+    toast.id = 't3-thread-copied';
+    toast.setAttribute('role', 'status');
+    if (accent) toast.style.setProperty('--copy-accent', accent);
+    toast.innerHTML = '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></svg>';
+    toast.append(title);
+    document.getElementById(toast.id)?.remove();
+    document.body.append(toast);
+    const forms = [...document.querySelectorAll('[data-chat-composer-form="true"]')]
+      .filter(form => !form.closest('[inert]') && form.getClientRects().length);
+    const composer = forms.find(form => form.contains(document.activeElement))
+      || forms.find(form => !form.closest('[data-side-chat-pane]')) || forms[0];
+    const position = () => {
+      const rect = composer.getBoundingClientRect();
+      toast.style.left = rect.left + 'px';
+      toast.style.bottom = (window.innerHeight - rect.top + 12) + 'px';
+    };
+    const observer = new ResizeObserver(position);
+    if (composer) {
+      position();
+      observer.observe(composer);
+      window.addEventListener('resize', position);
+    }
+    setTimeout(() => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+      toast.remove();
+    }, 1500);
+    return true;
+  };
+
+  function buildStyles(activeColors) {
     const out = [];
 
-    for (const key of activeKeys) {
-      const c = memCache.get(key);
+    const sortedEntries = Array.from(activeColors.entries()).sort(([a], [b]) => a.localeCompare(b));
+    for (const [key, c] of sortedEntries) {
       if (!c) continue;
       const parts = String(c.rgb || '').split(',').map((n) => Number(n.trim()));
       const [r, g, b] =
@@ -355,6 +549,30 @@
         `html:not(.dark) [data-t3-pc-proj="${key}"] { --t3pc-bubble: ${bubbleLight}; }`
       );
     }
+
+    out.push(`
+#t3-thread-copied {
+  --copy-accent: var(--muted-foreground, #9caabd);
+  position: fixed; bottom: max(24px, env(safe-area-inset-bottom)); left: 24px;
+  z-index: 2147483647; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; overflow: hidden;
+  padding: 12px 17px 12px 14px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--popover); color: var(--popover-foreground, var(--foreground));
+  font-size: 14px; font-weight: 550; line-height: 20px; white-space: nowrap;
+  box-shadow: 0 4px 12px #0002; animation: t3-copy-fade 1500ms linear forwards;
+}
+#t3-thread-copied svg { color: var(--copy-accent); }
+#t3-thread-copied::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  background: var(--copy-accent); transform-origin: left;
+  animation: t3-copy-countdown 1500ms linear forwards;
+}
+@keyframes t3-copy-countdown { to { transform: scaleX(0); } }
+@keyframes t3-copy-fade { 90% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #t3-thread-copied, #t3-thread-copied::after { animation: none; }
+}
+`);
 
     // Sidebar Style E: Ultra-quiet idle (colored timestamp only), project glow on hover & active row
     out.push(`
@@ -451,21 +669,25 @@
     return out.join('\n');
   }
 
-  function applyStyles(activeKeys) {
+  function applyStyles(activeColors) {
     let styleEl = document.getElementById(STYLE_ID);
     if (!styleEl) {
       styleEl = document.createElement('style');
       styleEl.id = STYLE_ID;
       document.head.appendChild(styleEl);
     }
-    const nextCss = buildStyles(activeKeys);
+    const nextCss = buildStyles(activeColors);
     if (styleEl.textContent !== nextCss) {
       styleEl.textContent = nextCss;
     }
   }
 
+  // Recoloring an existing icon can change just its CSS class.
+  const iconChanges = new MutationObserver(() => scheduleSync());
+  const liveColors = new Map();
+  const colLastThread = new WeakMap();
   function sync() {
-    const activeKeys = new Set();
+    iconChanges.disconnect();
 
     // 1. Stamp sidebar rows
     const rows = document.querySelectorAll('[data-sidebar-row]');
@@ -479,9 +701,8 @@
         setAttrIfDiff(row, 'data-t3-pc-proj', null);
         continue;
       }
-      resolveColorForElement(id.key, row);
+      liveColors.set(id.key, savedProjectIcon(proj)?.color || resolveColorForElement(id.key, row));
       setAttrIfDiff(row, 'data-t3-pc-proj', id.key);
-      activeKeys.add(id.key);
       if (row.getAttribute('aria-current') === 'page') {
         activeSidebarKey = id.key;
       }
@@ -492,27 +713,37 @@
     for (const col of chatCols) {
       const hdr = col.querySelector('header[data-chat-header="true"]');
       const crumbText = hdr ? hdr.querySelector('[data-slot="workspace-breadcrumb-text"]') : null;
+      const icon = crumbText?.previousElementSibling;
+      if (icon) iconChanges.observe(icon, {subtree: true, attributes: true, attributeFilter: ['class']});
       const nav = hdr ? hdr.querySelector('nav') : null;
       const proj =
+        (icon && readProjectFromFiber(icon)) ||
         (crumbText && readProjectFromFiber(crumbText)) ||
         (nav && readProjectFromFiber(nav)) ||
         (hdr && readProjectFromFiber(hdr)) ||
         readProjectFromFiber(col);
+      const colThread =
+        window.location.hash ||
+        window.location.pathname ||
+        '';
       let key = null;
       if (proj) {
         const id = getProjectIdentity(proj);
         if (id) {
-          resolveColorForElement(id.key, (crumbText && crumbText.parentElement) || nav || hdr);
+          const container = icon || crumbText?.parentElement || nav || hdr;
+          liveColors.set(id.key, savedProjectIcon(proj)?.color || resolveColorForElement(id.key, container));
           key = id.key;
         }
       } else if (activeSidebarKey) {
         key = activeSidebarKey;
+      } else if (colLastThread.get(col) === colThread && col.hasAttribute('data-t3-pc-proj')) {
+        key = col.getAttribute('data-t3-pc-proj');
       }
+      colLastThread.set(col, colThread);
       setAttrIfDiff(col, 'data-t3-pc-proj', key);
-      if (key) activeKeys.add(key);
     }
 
-    applyStyles(activeKeys);
+    applyStyles(liveColors);
   }
 
   let rafPending = false;
@@ -532,6 +763,7 @@
     }
     loadStoredCache();
     const observer = new MutationObserver(() => scheduleSync());
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     observer.observe(document.body, {
       childList: true,
       subtree: true,

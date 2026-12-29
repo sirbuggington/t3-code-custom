@@ -22,7 +22,7 @@
   const ICONS = {
     recent: `<svg class="t3-sg-mico t3-sg-mico-recent" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>`,
     folder: `<svg class="t3-sg-mico t3-sg-mico-folder" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
-    workingDashed: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></svg>`,
+    workingDashed: `<span class="t3-ring" aria-hidden="true"></span>`,
     waitingDotDashed: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.1 2.18a9.93 9.93 0 0 1 3.8 0"/><path d="M17.6 3.71a9.95 9.95 0 0 1 2.69 2.7"/><path d="M21.82 10.1a9.93 9.93 0 0 1 0 3.8"/><path d="M20.29 17.6a9.95 9.95 0 0 1-2.7 2.69"/><path d="M13.9 21.82a9.94 9.94 0 0 1-3.8 0"/><path d="M6.4 20.29a9.95 9.95 0 0 1-2.69-2.7"/><path d="M2.18 13.9a9.93 9.93 0 0 1 0-3.8"/><path d="M3.71 6.4a9.95 9.95 0 0 1 2.7-2.69"/><circle cx="12" cy="12" r="1"/></svg>`,
     approval: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
     input: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
@@ -33,6 +33,7 @@
     bot: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`,
     replyArrow: `<svg class="t3-sg-uico t3-sg-uico-reply" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
     replyTiny: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
+    desktop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
     laptop: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>`,
     macMini: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>`,
     check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`,
@@ -40,12 +41,15 @@
     close: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`
   };
 
-  const MAC_MINI_MASK_URI =
+  const envMaskUri = (shapes) =>
     'url("data:image/svg+xml,' +
     encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="#000" stroke="none"/></svg>'
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`
     ) +
     '")';
+  const MAC_MINI_MASK_URI = envMaskUri('<rect x="3" y="8" width="18" height="8" rx="3"/><circle cx="17" cy="12" r="1.2" fill="#000" stroke="none"/>');
+  const LAPTOP_MASK_URI = envMaskUri('<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>');
+  const DESKTOP_MASK_URI = envMaskUri('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>');
 
   // Persistent caches of real cloned T3 DOM icons so Working / Done cards stay 100% authentic even when folders are collapsed
   const projIconHtmlCache = new Map();
@@ -241,10 +245,11 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
-  function readProjectColor(proj) {
+  function readProjectColor(proj, saved = window.t3SavedProjectIcon?.(proj)) {
     if (!proj) return null;
     const title = String(proj.title || proj.displayName || '').trim();
     if (proj.isScratch || !title || title.toLowerCase() === 'no project') return null;
+    if (saved?.color) return saved.color;
     const repoKey = proj.repositoryIdentity && proj.repositoryIdentity.canonicalKey;
     const key = slug(repoKey || title || proj.id);
     if (!key || key === 'no-project') return null;
@@ -409,22 +414,47 @@
       }
     }
     if (t.remoteWorking) return 'working';
+    // T3 marks an otherwise ready thread for attention until the denied run is seen.
+    if (t.source?.latestRunPermissionDenied === true) {
+      const completed = Date.parse(t.latestRun?.completedAt ?? '');
+      if (!(Date.parse(t.lastVisitedAt ?? '') >= completed)) return 'denied';
+    }
     return 'ready';
   }
+
+  const needsUserStatus = (status) =>
+    status === 'approval' || status === 'input' || status === 'request' || status === 'denied';
 
   function isActiveWorkingStatus(status) {
     return (
       status === 'working' ||
       status === 'preparing' ||
       status === 'waiting' ||
-      status === 'approval' ||
-      status === 'input' ||
-      status === 'request' ||
+      needsUserStatus(status) ||
       status === 'connecting' ||
       status === 'reconnecting' ||
       status === 'offline'
     );
   }
+
+  // Snapshot before the native action removes the row. CSS order differs from
+  // DOM order. Include offscreen rows in the scroll area, but not hidden rows.
+  window.t3SettleOrder = (current) => {
+    const sidebar = document.querySelector('[data-app-sidebar]');
+    if (!sidebar) return;
+    const attr = sidebar.matches('[data-t3-sg-unread-only="1"]')
+      ? 'data-t3-sg-unread-key' : 'data-thread-item';
+    const rows = [];
+    for (const el of sidebar.querySelectorAll(`[${attr}]`)) {
+      const { top, height } = el.getBoundingClientRect();
+      if (height > 0) rows.push({ key: el.getAttribute(attr), top });
+    }
+    const keys = rows.sort((a, b) => a.top - b.top).map(row => row.key);
+    return keys.includes(current) ? keys : undefined;
+  };
+
+  // Settling or snoozing the open thread skips these when it picks the next one.
+  window.t3ThreadBusy = (t) => isActiveWorkingStatus(getThreadStatus(t));
 
   function isRunningStatus(status) {
     return status === 'working' || status === 'preparing' || status === 'waiting';
@@ -496,7 +526,8 @@
       optimisticSettledUntil.delete(tk);
     }
     if (t.settledOverride === 'settled' || t.settled === true) return true;
-    if (t.lineage && t.lineage.parentThreadId != null) return true;
+    // Forks have a parent too, but T3 lists them as independent threads.
+    if (t.lineage?.sideChat || t.lineage?.workflowStep || t.lineage?.relationshipToParent === 'subagent') return true;
     if (sectionByThreadKey && sectionByThreadKey.size > 0) {
       const sec = sectionByThreadKey.get(tk);
       if (!sec || !ACTIVE_SECTIONS.has(sec)) return true;
@@ -540,22 +571,40 @@
     return false;
   }
 
-  // Exact timestamp of last message sent (by user OR agent), intentionally ignoring live streaming updatedAt churn
+  // Stable sort timestamp for Working drawer: matches T3 native working sort (last human-authored message),
+  // so background subagent wakes / intermediate turn completions never make working cards jump around.
+  function getWorkingSortMs(t) {
+    if (!t) return 0;
+    const authored =
+      t.latestUserAuthoredMessageAt !== undefined
+        ? t.latestUserAuthoredMessageAt
+        : (t.latestRun && t.latestRun.requestedAt);
+    const aMs = authored ? Date.parse(authored) : 0;
+    const cMs = t.createdAt ? Date.parse(t.createdAt) : 0;
+    const best = Math.max(Number.isFinite(aMs) ? aMs : 0, Number.isFinite(cMs) ? cMs : 0);
+    if (best > 0) return best;
+    return getLastMessageMs(t);
+  }
+
+  // Exact timestamp of last message sent (by user OR completed agent reply),
+  // ignoring live streaming updatedAt churn and background subagent wake churn while working.
   function getLastMessageMs(t) {
     if (!t) return 0;
+    const working = isActiveWorkingStatus(getThreadStatus(t));
+    const hasAuthored = t.latestUserAuthoredMessageAt != null;
     let best = 0;
     const cands = [
       t.latestUserAuthoredMessageAt,
-      t.latestUserMessageAt,
-      t.latestRun && t.latestRun.requestedAt,
-      t.latestRun && t.latestRun.completedAt
+      hasAuthored ? null : t.latestUserMessageAt,
+      hasAuthored ? null : (t.latestRun && t.latestRun.requestedAt),
+      working ? null : (t.latestRun && t.latestRun.completedAt)
     ];
     for (const iso of cands) {
       if (!iso) continue;
       const ms = Date.parse(iso);
       if (Number.isFinite(ms) && ms > best) best = ms;
     }
-    if (Array.isArray(t.messages) && t.messages.length > 0) {
+    if (best === 0 && Array.isArray(t.messages) && t.messages.length > 0) {
       for (let i = t.messages.length - 1; i >= Math.max(0, t.messages.length - 6); i--) {
         const m = t.messages[i];
         if (m && (m.role === 'user' || m.role === 'assistant') && m.createdAt) {
@@ -621,6 +670,70 @@
     return k ? el[k] : null;
   }
 
+  function resolveCommittedChainLocal(start) {
+    if (!start) return null;
+    const up = [];
+    let cur = start;
+    let hostRoot = null;
+    while (cur && up.length < 512) {
+      up.push(cur);
+      if (cur.tag === 3 && cur.stateNode && cur.stateNode.current) {
+        hostRoot = cur.stateNode.current;
+        break;
+      }
+      cur = cur.return;
+    }
+    if (!hostRoot) return null;
+    const chain = [hostRoot];
+    let parent = hostRoot;
+    for (let i = up.length - 2; i >= 0; i--) {
+      const a = up[i];
+      const b = a.alternate;
+      let matched = null;
+      if (parent.child === a) {
+        matched = a;
+      } else if (b && parent.child === b) {
+        matched = b;
+      } else {
+        let steps = 0;
+        for (let ch = parent.child; ch && steps++ < 10000; ch = ch.sibling) {
+          if (ch === a || (b && ch === b)) {
+            matched = ch;
+            break;
+          }
+        }
+      }
+      if (!matched) return null;
+      chain.push(matched);
+      parent = matched;
+    }
+    chain.reverse();
+    return chain;
+  }
+
+  function committedAncestors(el, maxDepth = 64) {
+    if (!el || !el.isConnected) return [];
+    const fiber = getFiber(el);
+    if (!fiber) return [];
+    if (typeof window.t3CurrentFiberChain === 'function') {
+      const shared = window.t3CurrentFiberChain(fiber);
+      if (Array.isArray(shared) && shared.length > 0) {
+        return shared.length > maxDepth ? shared.slice(0, maxDepth) : shared;
+      }
+    }
+    const chain =
+      resolveCommittedChainLocal(fiber) ||
+      (fiber.alternate ? resolveCommittedChainLocal(fiber.alternate) : null);
+    if (chain) return chain.length > maxDepth ? chain.slice(0, maxDepth) : chain;
+    const out = [];
+    let cur = fiber;
+    while (cur && out.length < maxDepth) {
+      out.push(cur);
+      cur = cur.return;
+    }
+    return out;
+  }
+
   function isRouterObj(cand) {
     return !!(cand && typeof cand === 'object' && typeof cand.navigate === 'function' && typeof cand.buildLocation === 'function');
   }
@@ -678,14 +791,12 @@
     if (!liveKey) {
       const activeRow = sidebarEl ? sidebarEl.querySelector('[data-sidebar-row][aria-current="page"]') : null;
       if (activeRow) {
-        let cur = getFiber(activeRow);
-        for (let i = 0; i < 16 && cur; i++) {
+        for (const cur of committedAncestors(activeRow, 18)) {
           const p = cur.memoizedProps;
           if (p && p.thread && p.thread.id && p.thread.environmentId) {
             liveKey = threadKey(p.thread);
             break;
           }
-          cur = cur.return;
         }
         if (!liveKey) {
           const attr = activeRow.getAttribute('data-sidebar-row') || '';
@@ -699,8 +810,7 @@
     if (!liveKey) {
       const chatCol = document.querySelector('[data-chat-column="true"]');
       if (chatCol) {
-        let cur = getFiber(chatCol);
-        for (let i = 0; i < 24 && cur; i++) {
+        for (const cur of committedAncestors(chatCol, 28)) {
           const p = cur.memoizedProps;
           if (p && typeof p === 'object') {
             if (p.thread && p.thread.id && p.thread.environmentId) { liveKey = threadKey(p.thread); break; }
@@ -709,7 +819,6 @@
               break;
             }
           }
-          cur = cur.return;
         }
       }
     }
@@ -775,18 +884,64 @@
     );
   }
 
+  function threadFreshnessMs(t) {
+    if (!t) return 0;
+    let best = 0;
+    const cands = [
+      t.updatedAt,
+      t.source && t.source.updatedAt,
+      t.latestRun && t.latestRun.completedAt,
+      t.latestRun && t.latestRun.startedAt,
+      t.latestRun && t.latestRun.requestedAt,
+      t.runtime && t.runtime.activityStartedAt,
+      t.latestUserAuthoredMessageAt,
+      t.latestUserMessageAt,
+      t.pendingUserInputAt
+    ];
+    for (const iso of cands) {
+      if (!iso) continue;
+      const ms = Date.parse(iso);
+      if (Number.isFinite(ms) && ms > best) best = ms;
+    }
+    return best;
+  }
+
   function extractSidebarData(sidebarEl) {
     const threadsByKey = new Map();
+    const authoritativeThreadKeys = new Set();
     const projectByKey = new Map();
     const projectGroupByKey = new Map();
     const folderThreadsByProjKey = new Map();
     const sectionByThreadKey = new Map();
+    let hasAuthoritativeSections = false;
     const envLabelById = new Map();
     const visitedMap = {};
     let boringEnabledFromFiber = null;
     const iconSrcByProjKey = new Map();
 
-    function recordFolderThreads(projKey, list) {
+    function mergeThread(t, authoritative = false) {
+      if (!looksLikeThread(t)) return;
+      const k = threadKey(t);
+      const prev = threadsByKey.get(k);
+      if (!prev) {
+        threadsByKey.set(k, t);
+        if (authoritative) authoritativeThreadKeys.add(k);
+        return;
+      }
+      if (authoritative) {
+        if (!authoritativeThreadKeys.has(k) || threadFreshnessMs(t) >= threadFreshnessMs(prev)) {
+          threadsByKey.set(k, t);
+        }
+        authoritativeThreadKeys.add(k);
+        return;
+      }
+      if (authoritativeThreadKeys.has(k)) return;
+      if (threadFreshnessMs(t) > threadFreshnessMs(prev)) {
+        threadsByKey.set(k, t);
+      }
+    }
+
+    function recordFolderThreads(projKey, list, authoritative = false) {
       if (!projKey || !Array.isArray(list)) return;
       let map = folderThreadsByProjKey.get(projKey);
       if (!map) {
@@ -796,13 +951,16 @@
       for (const t of list) {
         if (looksLikeThread(t)) {
           const k = threadKey(t);
-          map.set(k, t);
-          threadsByKey.set(k, t);
+          const prev = map.get(k);
+          if (!prev || authoritative || threadFreshnessMs(t) > threadFreshnessMs(prev)) {
+            map.set(k, t);
+          }
+          mergeThread(t, authoritative);
         }
       }
     }
 
-    function inspectCandidateValue(val) {
+    function inspectCandidateValue(val, authoritative = false) {
       if (!val || typeof val !== 'object') return;
       if (Array.isArray(val)) {
         if (val.length === 0) return;
@@ -820,12 +978,12 @@
                 }
               }
             }
-            recordFolderThreads(g.projectKey, entry.threads);
-            recordFolderThreads(g.projectKey, entry.hiddenThreads);
+            recordFolderThreads(g.projectKey, entry.threads, authoritative);
+            recordFolderThreads(g.projectKey, entry.hiddenThreads, authoritative);
           }
         } else if (looksLikeThread(first)) {
           for (const t of val) {
-            if (looksLikeThread(t)) threadsByKey.set(threadKey(t), t);
+            if (looksLikeThread(t)) mergeThread(t, authoritative);
           }
         } else if (looksLikeProjectGroup(first)) {
           for (const g of val) {
@@ -861,9 +1019,10 @@
             if (typeof sv !== 'string' || !ALL_SECTIONS.has(sv)) { allValid = false; break; }
             if (++checked > 15) break;
           }
-          if (allValid && val.size >= sectionByThreadKey.size) {
+          if (allValid && (authoritative || (!hasAuthoritativeSections && val.size >= sectionByThreadKey.size))) {
             sectionByThreadKey.clear();
             for (const [sk, sv] of val.entries()) sectionByThreadKey.set(sk, sv);
+            if (authoritative) hasAuthoritativeSections = true;
           }
         } else if (typeof k === 'string' && looksLikeProject(v)) {
           for (const [pk, pv] of val.entries()) {
@@ -871,7 +1030,7 @@
           }
         } else if (typeof k === 'string' && looksLikeThread(v)) {
           for (const [, tv] of val.entries()) {
-            if (looksLikeThread(tv)) threadsByKey.set(threadKey(tv), tv);
+            if (looksLikeThread(tv)) mergeThread(tv, authoritative);
           }
         } else if (typeof k === 'string' && typeof v === 'string' && !k.includes(':') && v.length > 0 && v.length < 80) {
           // Possible environmentLabelById Map
@@ -894,30 +1053,43 @@
       }
     }
 
-    // 1. Walk UP from sidebar content to fce fiber and scan its React hooks + React 19 memoCache
+    function inspectSlotObject(slot) {
+      if (!slot || typeof slot !== 'object') return;
+      const isAuthoritativeSde =
+        slot.sectionByThreadKey instanceof Map && slot.threadByKey instanceof Map;
+      if (isAuthoritativeSde) {
+        if (Array.isArray(slot.visibleThreads)) inspectCandidateValue(slot.visibleThreads, true);
+        if (Array.isArray(slot.searchableThreads)) inspectCandidateValue(slot.searchableThreads, true);
+        if (Array.isArray(slot.projectFolders)) inspectCandidateValue(slot.projectFolders, true);
+        inspectCandidateValue(slot.threadByKey, true);
+        inspectCandidateValue(slot.sectionByThreadKey, true);
+        return;
+      }
+      inspectCandidateValue(slot, false);
+      if (slot.threads && Array.isArray(slot.threads)) inspectCandidateValue(slot.threads, false);
+      if (slot.projectFolders && Array.isArray(slot.projectFolders)) inspectCandidateValue(slot.projectFolders, false);
+      if (slot.sectionByThreadKey instanceof Map) inspectCandidateValue(slot.sectionByThreadKey, false);
+      if (slot.projectByKey instanceof Map) inspectCandidateValue(slot.projectByKey, false);
+      if (slot.environmentLabelById instanceof Map) inspectCandidateValue(slot.environmentLabelById, false);
+      if (slot.projectGroups && Array.isArray(slot.projectGroups)) inspectCandidateValue(slot.projectGroups, false);
+      if (isRouterObj(slot)) cachedRouter = slot;
+      if (typeof slot.boringSidebarEnabled === 'boolean') {
+        boringEnabledFromFiber = slot.boringSidebarEnabled;
+      }
+    }
+
+    // 1. Walk committed ancestors of sidebar content and scan React hooks + React 19 memoCache
     const contentEl = sidebarEl.querySelector('[data-sidebar="content"]') || sidebarEl;
-    let f = getFiber(contentEl);
-    for (let depth = 0; depth < 24 && f; depth++) {
+    const contentChain = committedAncestors(contentEl, 24);
+    for (let depth = 0; depth < contentChain.length; depth++) {
+      const f = contentChain[depth];
       // React 19 Compiler cache lives on fiber.updateQueue.memoCache.data
       const mcData = f.updateQueue && f.updateQueue.memoCache && f.updateQueue.memoCache.data;
       if (Array.isArray(mcData)) {
         for (const chunk of mcData) {
           if (!Array.isArray(chunk)) continue;
           for (let i = 0; i < chunk.length; i++) {
-            const slot = chunk[i];
-            if (slot && typeof slot === 'object') {
-              inspectCandidateValue(slot);
-              if (slot.threads && Array.isArray(slot.threads)) inspectCandidateValue(slot.threads);
-              if (slot.projectFolders && Array.isArray(slot.projectFolders)) inspectCandidateValue(slot.projectFolders);
-              if (slot.sectionByThreadKey instanceof Map) inspectCandidateValue(slot.sectionByThreadKey);
-              if (slot.projectByKey instanceof Map) inspectCandidateValue(slot.projectByKey);
-              if (slot.environmentLabelById instanceof Map) inspectCandidateValue(slot.environmentLabelById);
-              if (slot.projectGroups && Array.isArray(slot.projectGroups)) inspectCandidateValue(slot.projectGroups);
-              if (isRouterObj(slot)) cachedRouter = slot;
-              if (typeof slot.boringSidebarEnabled === 'boolean') {
-                boringEnabledFromFiber = slot.boringSidebarEnabled;
-              }
-            }
+            inspectSlotObject(chunk[i]);
           }
         }
       }
@@ -928,17 +1100,7 @@
           const ms = hook.memoizedState;
           if (Array.isArray(ms) && ms.length > 80) {
             for (let i = 0; i < ms.length; i++) {
-              const slot = ms[i];
-              if (slot && typeof slot === 'object') {
-                inspectCandidateValue(slot);
-                if (slot.threads && Array.isArray(slot.threads)) inspectCandidateValue(slot.threads);
-                if (slot.projectByKey instanceof Map) inspectCandidateValue(slot.projectByKey);
-                if (slot.environmentLabelById instanceof Map) inspectCandidateValue(slot.environmentLabelById);
-                if (slot.projectGroups && Array.isArray(slot.projectGroups)) inspectCandidateValue(slot.projectGroups);
-                if (typeof slot.boringSidebarEnabled === 'boolean') {
-                  boringEnabledFromFiber = slot.boringSidebarEnabled;
-                }
-              }
+              inspectSlotObject(ms[i]);
             }
           } else if (ms && typeof ms === 'object') {
             if (typeof ms.current === 'function' && (!cachedContextMenuRef || !cachedSettleRef || !cachedSnoozeRef)) {
@@ -958,17 +1120,8 @@
                 }
               } catch {}
             }
-            inspectCandidateValue(ms);
-            if (ms.current && typeof ms.current === 'object') inspectCandidateValue(ms.current);
-            if (ms.threads && Array.isArray(ms.threads)) inspectCandidateValue(ms.threads);
-            if (ms.projectFolders && Array.isArray(ms.projectFolders)) inspectCandidateValue(ms.projectFolders);
-            if (ms.sectionByThreadKey instanceof Map) inspectCandidateValue(ms.sectionByThreadKey);
-            if (ms.projectByKey instanceof Map) inspectCandidateValue(ms.projectByKey);
-            if (ms.environmentLabelById instanceof Map) inspectCandidateValue(ms.environmentLabelById);
-            if (ms.projectGroups && Array.isArray(ms.projectGroups)) inspectCandidateValue(ms.projectGroups);
-            if (typeof ms.boringSidebarEnabled === 'boolean') {
-              boringEnabledFromFiber = ms.boringSidebarEnabled;
-            }
+            inspectSlotObject(ms);
+            if (ms.current && typeof ms.current === 'object') inspectSlotObject(ms.current);
           }
           hook = hook.next;
         }
@@ -976,7 +1129,6 @@
       if (threadsByKey.size > 0 && projectByKey.size > 0 && depth > 3 && Object.keys(visitedMap).length > 0) {
         break;
       }
-      f = f.return;
     }
 
     function providerFamilyForThread(t) {
@@ -1038,8 +1190,7 @@
       const img = btn.querySelector('img');
       const imgSrc = img ? (img.currentSrc || img.src || '') : '';
       const clonedProjIcon = cloneProjectIconFrom(btn);
-      let cur = getFiber(btn);
-      for (let i = 0; i < 16 && cur; i++) {
+      for (const cur of committedAncestors(btn, 18)) {
         const p = cur.memoizedProps;
         if (p && p.group && looksLikeProjectGroup(p.group)) {
           projectGroupByKey.set(p.group.projectKey, p.group);
@@ -1057,7 +1208,7 @@
             }
           }
           if (Array.isArray(p.hiddenThreads)) {
-            recordFolderThreads(p.group.projectKey, p.hiddenThreads);
+            recordFolderThreads(p.group.projectKey, p.hiddenThreads, true);
           }
           // Check Ose's own hooks for threadLastVisitedAtById (ah(kse))
           let hk = cur.memoizedState;
@@ -1072,7 +1223,6 @@
           }
           break;
         }
-        cur = cur.return;
       }
     }
 
@@ -1083,12 +1233,11 @@
       if ((row.getAttribute('data-sidebar-row') || '').endsWith(':more')) continue;
       const img = row.querySelector('img');
       const imgSrc = img ? (img.currentSrc || img.src || '') : '';
-      let cur = getFiber(row);
-      for (let i = 0; i < 18 && cur; i++) {
+      for (const cur of committedAncestors(row, 20)) {
         const p = cur.memoizedProps;
         if (p && typeof p === 'object') {
           if (looksLikeThread(p.thread)) {
-            threadsByKey.set(threadKey(p.thread), p.thread);
+            mergeThread(p.thread, true);
             if (typeof p.onThreadActivate === 'function') {
               cachedOnThreadActivate = p.onThreadActivate;
             }
@@ -1105,7 +1254,7 @@
             captureRowIcons(row, p.thread);
             const navParent = row.getAttribute('data-sidebar-parent') || '';
             if (navParent.startsWith('folder:')) {
-              recordFolderThreads(navParent.slice(7), [p.thread]);
+              recordFolderThreads(navParent.slice(7), [p.thread], true);
             }
             if (p.environmentLabel && typeof p.environmentLabel === 'string') {
               envLabelById.set(p.thread.environmentId, p.environmentLabel);
@@ -1121,7 +1270,6 @@
           }
           if (p.thread && p.project) break;
         }
-        cur = cur.return;
       }
     }
 
@@ -1809,9 +1957,14 @@
     const proj = data.projectByKey.get(pk) || null;
     const isScratch = !proj || proj.isScratch || String(proj.title || '').trim().toLowerCase() === 'no project';
     const name = isScratch ? 'No project' : String(proj.title || 'Project').trim();
-    const color = isScratch ? null : readProjectColor(proj);
+    const icon = isScratch ? null : window.t3SavedProjectIcon?.(proj);
+    const color = isScratch ? null : readProjectColor(proj, icon);
     const imgSrc = data.iconSrcByProjKey.get(pk) || '';
-    return { pk, proj, isScratch, name, color, imgSrc, badge: isScratch ? '' : monogramForTitle(name) };
+    return { pk, proj, isScratch, name, color, iconHtml: icon?.html, imgSrc, badge: isScratch ? '' : monogramForTitle(name) };
+  }
+
+  function projectVisualSignature(pv) {
+    return [pv.pk, pv.name, pv.color?.hex, pv.iconHtml || projIconHtmlCache.has(pv.pk)].join(':');
   }
 
   function formatProviderLabel(t) {
@@ -1833,12 +1986,12 @@
   }
 
   function renderProjectIconHtml(pv) {
-    const cached = projIconHtmlCache.get(pv.pk);
-    if (cached) {
-      return `<span class="t3-sg-cloned-proj">${cached}</span>`;
-    }
     if (pv.isScratch) {
       return `<span class="t3-sg-ico t3-sg-ico-none" aria-hidden="true"></span>`;
+    }
+    const cached = pv.iconHtml || projIconHtmlCache.get(pv.pk);
+    if (cached) {
+      return `<span class="t3-sg-cloned-proj">${cached}</span>`;
     }
     if (pv.imgSrc) {
       return `<img class="t3-sg-ico-img" src="${escapeHtml(pv.imgSrc)}" alt="" />`;
@@ -1847,25 +2000,27 @@
     return `<span class="t3-sg-ico" style="background:${escapeHtml(bg)}" aria-hidden="true">${escapeHtml(pv.badge)}</span>`;
   }
 
-  function isPrimaryLocalEnv(envLabel) {
+  function envKind(envLabel) {
     const s = String(envLabel || '').trim();
-    if (!s) return true;
-    return /^local$/i.test(s) || /macbook/i.test(s);
+    if (/^local$/i.test(s) || /macbook/i.test(s)) return 'laptop';
+    if (/^desktop(?:-|$)/i.test(s)) return 'desktop';
+    return 'macMini';
   }
 
-  function formatRemoteEnvLabel(envLabel) {
+  function formatEnvLabel(envLabel) {
     const s = String(envLabel || '').trim();
     if (!s) return '';
+    const kind = envKind(s);
+    if (kind === 'laptop') return 'MacBook Pro';
+    if (kind === 'desktop') return 'Desktop'; // Windows default hostname, e.g. DESKTOP-AB12CD3
     if (/mac\s*mini/i.test(s)) return 'Mac mini';
     return s.replace(/^[^'’]+['’]s\s+/i, '').trim() || s;
   }
 
   function renderCardEnvHtml(envLabel) {
-    if (isPrimaryLocalEnv(envLabel)) {
-      return '<span class="t3-sg-env"></span>';
-    }
-    const shortLabel = formatRemoteEnvLabel(envLabel);
-    return `<span class="t3-sg-env t3-sg-env-remote">${ICONS.macMini}<span>${escapeHtml(shortLabel)}</span></span>`;
+    const shortLabel = formatEnvLabel(envLabel);
+    if (!shortLabel) return '<span class="t3-sg-env"></span>';
+    return `<span class="t3-sg-env t3-sg-env-tag">${ICONS[envKind(envLabel)]}<span>${escapeHtml(shortLabel)}</span></span>`;
   }
 
   function styleNativeRowEnv(row, envLabel) {
@@ -1883,13 +2038,9 @@
       if (!sp.querySelector(':scope > svg')) continue;
       matched.add(sp);
       const label = trimmed || text;
-      if (isPrimaryLocalEnv(label)) {
-        setAttrIfDiff(sp, 'data-t3-sg-env', 'local-hide');
-        setAttrIfDiff(txtEl, 'data-t3-sg-env-short', null);
-      } else {
-        setAttrIfDiff(sp, 'data-t3-sg-env', 'remote');
-        setAttrIfDiff(txtEl, 'data-t3-sg-env-short', formatRemoteEnvLabel(label));
-      }
+      setAttrIfDiff(sp, 'data-t3-sg-env', 'wide');
+      setAttrIfDiff(sp, 'data-t3-sg-env-kind', envKind(label));
+      setAttrIfDiff(txtEl, 'data-t3-sg-env-short', formatEnvLabel(label));
     }
 
     // 2. Compact form: <span role="img" aria-label="{envLabel}"><svg/></span>
@@ -1900,17 +2051,15 @@
       if (!isMatch) continue;
       matched.add(sp);
       const label = trimmed || aria;
-      if (isPrimaryLocalEnv(label)) {
-        setAttrIfDiff(sp, 'data-t3-sg-env', 'local-hide');
-      } else {
-        setAttrIfDiff(sp, 'data-t3-sg-env', 'remote-compact');
-      }
+      setAttrIfDiff(sp, 'data-t3-sg-env', 'compact');
+      setAttrIfDiff(sp, 'data-t3-sg-env-kind', envKind(label));
     }
 
     // Clear stale attributes if React recycled a DOM element
     for (const old of row.querySelectorAll('[data-t3-sg-env]')) {
       if (!matched.has(old)) {
         setAttrIfDiff(old, 'data-t3-sg-env', null);
+        setAttrIfDiff(old, 'data-t3-sg-env-kind', null);
         const oldShort = old.querySelector('[data-t3-sg-env-short]');
         if (oldShort) setAttrIfDiff(oldShort, 'data-t3-sg-env-short', null);
       }
@@ -1951,7 +2100,7 @@
     return label ? `<span class="t3-sg-prov">${escapeHtml(label)}</span>` : '';
   }
 
-  function renderStatusChipHtml(t, status) {
+  function renderStatusChipHtml(t, status, subCount) {
     let icon = ICONS.workingDashed;
     let label = 'Working';
     let tone = 'info';
@@ -1971,6 +2120,10 @@
     } else if (status === 'approval') {
       icon = ICONS.approval;
       label = 'Approval';
+      tone = 'warn';
+    } else if (status === 'denied') {
+      icon = ICONS.failed;
+      label = 'Permission denied';
       tone = 'warn';
     } else if (status === 'input') {
       icon = ICONS.input;
@@ -2002,7 +2155,6 @@
           )}</span>`
         : '';
 
-    const subCount = t && Number(t.runningSubagentCount) > 0 ? Number(t.runningSubagentCount) : 0;
     const subHtml =
       subCount > 0
         ? `<span class="t3-sg-subagents" title="${subCount === 1 ? '1 subagent running' : `${subCount} subagents running`}">${ICONS.bot}<span>${subCount}</span></span>`
@@ -2251,15 +2403,35 @@ header[data-chat-header]:has([data-t3-sg-header-actions]) > :last-child {
   opacity: 0.45;
   flex-shrink: 0;
 }
-.t3-sg-dot.live {
-  opacity: 1;
-  background: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
-  animation: t3sgPulse 1.8s ease-in-out infinite;
+/* The working ring: seven dashes with a soft tail, turning at one steady speed.
+   Also covers Nightly's own Working icon and the live activity bar and step. */
+.t3-ring,
+.t3-sg-dot.live,
+[data-app-sidebar] .text-info-foreground > svg.lucide-circle-dashed {
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.50' transform='rotate(0.00 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.55' transform='rotate(51.43 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.62' transform='rotate(102.86 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.70' transform='rotate(154.29 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.80' transform='rotate(205.71 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.89' transform='rotate(257.14 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='1.00' transform='rotate(308.57 7 7)'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.5'%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.50' transform='rotate(0.00 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.55' transform='rotate(51.43 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.62' transform='rotate(102.86 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.70' transform='rotate(154.29 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.80' transform='rotate(205.71 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='0.89' transform='rotate(257.14 7 7)'/%3E%3Ccircle cx='7' cy='7' r='5.8' pathLength='70' stroke-dasharray='5.4 64.6' stroke-dashoffset='2.7' stroke-opacity='1.00' transform='rotate(308.57 7 7)'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: t3-ring 2.6s linear infinite;
 }
-@keyframes t3sgPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.84); }
+[data-app-sidebar] .text-info-foreground > svg.lucide-circle-dashed > * { display: none; }
+.t3-ring {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+}
+.t3-sg-dot.live {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  opacity: 1;
+  background: var(--info, #38bdf8);
+}
+@keyframes t3-ring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .t3-ring,
+  .t3-sg-dot.live,
+  [data-app-sidebar] .text-info-foreground > svg.lucide-circle-dashed { animation: none; }
 }
 
 /* Top Pinned Tray (below Search, above scrolling list) */
@@ -2825,40 +2997,37 @@ header[data-chat-header]:has([data-t3-sg-header-actions]) > :last-child {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.t3-sg-env-remote {
+.t3-sg-env-tag {
   color: #dce8f5;
   font-weight: 600;
   letter-spacing: -0.005em;
 }
-.t3-sg-env-remote svg {
+.t3-sg-env-tag svg {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
   color: #dce8f5;
 }
-/* Native sidebar environment tags: hide primary MacBook Pro completely; Option D monochrome Mac mini tag for remote */
-[data-t3-sg-env="local-hide"] {
-  display: none !important;
-}
-[data-t3-sg-env="remote"] {
+/* Native sidebar environment tags: monochrome icon + short machine name */
+[data-t3-sg-env="wide"] {
   color: #dce8f5 !important;
   font-weight: 600 !important;
   gap: 5px !important;
 }
-[data-t3-sg-env="remote"] > svg,
-[data-t3-sg-env="remote-compact"] > svg {
+[data-t3-sg-env="wide"] > svg,
+[data-t3-sg-env="compact"] > svg {
   display: none !important;
 }
-[data-t3-sg-env="remote"]::before,
-[data-t3-sg-env="remote-compact"]::before {
+[data-t3-sg-env="wide"]::before,
+[data-t3-sg-env="compact"]::before {
   content: "";
   display: inline-block;
   width: 14px;
   height: 14px;
   flex-shrink: 0;
   background-color: #dce8f5;
-  -webkit-mask-image: ${MAC_MINI_MASK_URI};
-  mask-image: ${MAC_MINI_MASK_URI};
+  -webkit-mask-image: var(--t3-sg-env-mask, ${MAC_MINI_MASK_URI});
+  mask-image: var(--t3-sg-env-mask, ${MAC_MINI_MASK_URI});
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
@@ -2866,11 +3035,17 @@ header[data-chat-header]:has([data-t3-sg-header-actions]) > :last-child {
   -webkit-mask-size: contain;
   mask-size: contain;
 }
-[data-t3-sg-env="remote"] > [data-t3-sg-env-short] {
+[data-t3-sg-env-kind="laptop"] {
+  --t3-sg-env-mask: ${LAPTOP_MASK_URI};
+}
+[data-t3-sg-env-kind="desktop"] {
+  --t3-sg-env-mask: ${DESKTOP_MASK_URI};
+}
+[data-t3-sg-env="wide"] > [data-t3-sg-env-short] {
   font-size: 0 !important;
   line-height: 0 !important;
 }
-[data-t3-sg-env="remote"] > [data-t3-sg-env-short]::before {
+[data-t3-sg-env="wide"] > [data-t3-sg-env-short]::before {
   content: attr(data-t3-sg-env-short);
   font-size: 12px;
   font-weight: 600;
@@ -3139,6 +3314,13 @@ html:not(.dark) #t3-sg-reply-peek {
     document.head.appendChild(style);
   }
 
+  // Keep every ring on one clock, so redrawing a card never makes its ring jump.
+  function syncRings(root) {
+    for (const a of root.getAnimations({ subtree: true })) {
+      if (a.animationName === 't3-ring') a.startTime = 0;
+    }
+  }
+
   function setAttrIfDiff(el, name, val) {
     if (val === null || val === undefined) {
       if (el.hasAttribute(name)) el.removeAttribute(name);
@@ -3238,7 +3420,10 @@ html:not(.dark) #t3-sg-reply-peek {
   function renderTray(tray, workHost, workingThreads, data, activeThreadKey, sidebarEl) {
     if (tray) {
       // 1. Render 10-second Completed Pop-Up Stack (pinned below Search)
-      const doneKeysSig = donePopups.map((d) => `${d.key}:${d.fading ? 1 : 0}:${d.envLabel || ''}`).join('|');
+      const doneKeysSig = donePopups.map(d => {
+        if (data.projectByKey.has(d.projInfo.pk)) d.projInfo = resolveProjectVisual(d.thread, data);
+        return `${d.key}:${d.fading ? 1 : 0}:${d.envLabel || ''}:${projectVisualSignature(d.projInfo)}`;
+      }).join('|');
       let doneStack = tray.querySelector('[data-t3-sg-done-stack="1"]');
       if (donePopups.length === 0) {
         if (doneStack) doneStack.remove();
@@ -3359,11 +3544,10 @@ html:not(.dark) #t3-sg-reply-peek {
       .map((w) => {
         const hasEnvIco = envIconHtmlCache.has(w.thread.environmentId) ? 1 : 0;
         const hasProvIco = provIconHtmlByThread.has(w.key) ? 1 : 0;
-        const hasProjIco = projIconHtmlCache.has(w.projInfo.pk) ? 1 : 0;
+        const visual = projectVisualSignature(w.projInfo);
         const timerStart = getStatusTimerStartMs(w.thread, w.status) || 0;
-        const subCount = Number(w.thread.runningSubagentCount) || 0;
         const goalAct = w.thread.goal && w.thread.goal.status === 'active' ? 1 : 0;
-        return `${w.key}:${w.status}:${goalAct}:${subCount}:${timerStart}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
+        return `${w.key}:${w.status}:${goalAct}:${w.subCount}:${timerStart}:${w.thread.title || ''}:${w.envLabel || ''}:${w.key === activeThreadKey ? 1 : 0}:${hasEnvIco}${hasProvIco}:${visual}`;
       })
       .join('|');
     if (workDrawer && wasWorkingRenderedOpen && workSig === lastWorkSignature) return;
@@ -3408,7 +3592,7 @@ html:not(.dark) #t3-sg-reply-peek {
                     ${renderProjectIconHtml(pv)}
                     <span class="t3-sg-proj">${escapeHtml(pv.name)}</span>
                     <span class="t3-sg-status-slot">
-                      <span class="t3-sg-status-idle">${renderStatusChipHtml(w.thread, w.status)}</span>
+                      <span class="t3-sg-status-idle">${renderStatusChipHtml(w.thread, w.status, w.subCount)}</span>
                       <span class="t3-sg-hover-actions">
                         <button type="button" class="t3-sg-snooze-btn" data-t3-sg-snooze-key="${escapeHtml(w.key)}" aria-label="Snooze thread" title="Snooze thread">${ICONS.clock}</button>
                         <button type="button" class="t3-sg-settle-btn" data-t3-sg-settle-key="${escapeHtml(w.key)}" aria-label="Settle thread" title="Settle thread">${ICONS.check}<span>Settle</span></button>
@@ -3435,6 +3619,7 @@ html:not(.dark) #t3-sg-reply-peek {
       </div>
       ${cardsHtml}
     `;
+    syncRings(workDrawer);
 
     prevRenderedWorkKeys.clear();
     for (const w of workingThreads) prevRenderedWorkKeys.add(w.key);
@@ -3957,9 +4142,9 @@ html:not(.dark) #t3-sg-reply-peek {
       .map((u) => {
         const hasEnvIco = envIconHtmlCache.has(u.thread.environmentId) ? 1 : 0;
         const hasProvIco = provIconHtmlByThread.has(u.key) ? 1 : 0;
-        const hasProjIco = projIconHtmlCache.has(u.projInfo.pk) ? 1 : 0;
+        const visual = projectVisualSignature(u.projInfo);
         const isUnr = unreadThreadKeys.has(u.key) ? 1 : 0;
-        return `${u.key}:${u.lastMsgMs}:${u.thread.title || ''}:${u.envLabel || ''}:${u.key === activeThreadKey ? 1 : 0}:${u.isPinnedOpen ? 1 : 0}:${isUnr}:${hasEnvIco}${hasProvIco}${hasProjIco}`;
+        return `${u.key}:${u.lastMsgMs}:${u.thread.title || ''}:${u.envLabel || ''}:${u.key === activeThreadKey ? 1 : 0}:${u.isPinnedOpen ? 1 : 0}:${isUnr}:${hasEnvIco}${hasProvIco}:${visual}`;
       })
       .join('|');
     if (drawer && wasUnreadRenderedOpen && lastRenderedUnreadMode === mode && sig === lastUnreadSignature) return;
@@ -4182,7 +4367,7 @@ html:not(.dark) #t3-sg-reply-peek {
         const runStatus = t.latestRun && t.latestRun.status;
         if (runStatus !== 'interrupted' && runStatus !== 'cancelled') {
           const pv = resolveProjectVisual(t, data);
-          const envLabel = data.envLabelById.get(t.environmentId) || 'Local';
+          const envLabel = data.envLabelById.get(t.environmentId) || '';
           localUnreadMap.set(key, Date.now());
           persistLocalUnread();
           addDonePopup(t, pv, envLabel);
@@ -4195,11 +4380,13 @@ html:not(.dark) #t3-sg-reply-peek {
       if (isActiveWorkingStatus(status)) {
         workingThreads.push({
           key,
+          subCount: window.t3SidebarAgentCount?.(t) ?? t.runningSubagentCount ?? 0,
           thread: t,
           status,
           lastMsgMs: getLastMessageMs(t),
+          workSortMs: getWorkingSortMs(t),
           projInfo: resolveProjectVisual(t, data),
-          envLabel: data.envLabelById.get(t.environmentId) || 'Local'
+          envLabel: data.envLabelById.get(t.environmentId) || ''
         });
       }
 
@@ -4211,7 +4398,7 @@ html:not(.dark) #t3-sg-reply-peek {
           thread: t,
           lastMsgMs: getLastMessageMs(t),
           projInfo: resolveProjectVisual(t, data),
-          envLabel: data.envLabelById.get(t.environmentId) || 'Local'
+          envLabel: data.envLabelById.get(t.environmentId) || ''
         });
       }
 
@@ -4222,7 +4409,7 @@ html:not(.dark) #t3-sg-reply-peek {
           thread: t,
           lastMsgMs: getLastMessageMs(t),
           projInfo: resolveProjectVisual(t, data),
-          envLabel: data.envLabelById.get(t.environmentId) || 'Local'
+          envLabel: data.envLabelById.get(t.environmentId) || ''
         });
       }
     }
@@ -4231,8 +4418,10 @@ html:not(.dark) #t3-sg-reply-peek {
       seededStatuses = true;
     }
 
-    // Sort Working, Unread & Unreplied purely by last message sent (user OR agent) descending — zero streaming churn!
-    workingThreads.sort((a, b) => (b.lastMsgMs - a.lastMsgMs) || a.key.localeCompare(b.key));
+    // Working threads that need the user come first.
+    // Then sort Working by last human-authored message (zero subagent/background wake churn),
+    // and Unread & Unreplied by last message/reply descending.
+    workingThreads.sort((a, b) => (needsUserStatus(b.status) - needsUserStatus(a.status)) || (b.workSortMs - a.workSortMs) || a.key.localeCompare(b.key));
     unrepliedItems.sort((a, b) => (b.lastMsgMs - a.lastMsgMs) || a.key.localeCompare(b.key));
     const trueUnreadCount = unreadItems.length;
     const unrepliedCount = unrepliedItems.length;
@@ -4245,7 +4434,7 @@ html:not(.dark) #t3-sg-reply-peek {
           thread: pt,
           lastMsgMs: getLastMessageMs(pt),
           projInfo: resolveProjectVisual(pt, data),
-          envLabel: data.envLabelById.get(pt.environmentId) || 'Local',
+          envLabel: data.envLabelById.get(pt.environmentId) || '',
           isPinnedOpen: true
         });
       }
@@ -4378,15 +4567,14 @@ html:not(.dark) #t3-sg-reply-peek {
       hideReplyPeek(false);
     }
 
-    // Stamp unread indicator + Option D remote Mac mini / hide MacBook Pro tags on individual visible thread rows
+    // Stamp unread indicator + machine tags on individual visible thread rows
     const rowEls = sidebarEl.querySelectorAll('[data-sidebar-row]');
     for (const row of rowEls) {
       if (row.hasAttribute('aria-expanded')) continue;
       if ((row.getAttribute('data-sidebar-row') || '').endsWith(':more')) continue;
       let rowThreadKey = null;
       let rowEnvLabel = '';
-      let cur = getFiber(row);
-      for (let i = 0; i < 18 && cur; i++) {
+      for (const cur of committedAncestors(row, 20)) {
         const p = cur.memoizedProps;
         if (p && looksLikeThread(p.thread)) {
           rowThreadKey = threadKey(p.thread);
@@ -4397,7 +4585,6 @@ html:not(.dark) #t3-sg-reply-peek {
           }
           break;
         }
-        cur = cur.return;
       }
       const isUnread = !!(rowThreadKey && unreadThreadKeys.has(rowThreadKey));
       setAttrIfDiff(row, 'data-t3-sg-thread-unread', isUnread ? '1' : null);
@@ -4484,14 +4671,12 @@ html:not(.dark) #t3-sg-reply-peek {
         }
         // If a thread-group header in Recent view has every member hidden as working, hide the empty header too
         let outline = null;
-        let cur = getFiber(li);
-        for (let i = 0; i < 16 && cur; i++) {
+        for (const cur of committedAncestors(li, 18)) {
           const p = cur.memoizedProps;
           if (p && p.outline && p.outline.group && Array.isArray(p.outline.members)) {
             outline = p.outline;
             break;
           }
-          cur = cur.return;
         }
         const allMembersWorking = !!(
           outline &&
@@ -4504,13 +4689,11 @@ html:not(.dark) #t3-sg-reply-peek {
   }
 
   function readGroupOutlineFromLi(li) {
-    let cur = getFiber(li);
-    for (let i = 0; i < 16 && cur; i++) {
+    for (const cur of committedAncestors(li, 18)) {
       const p = cur.memoizedProps;
       if (p && p.outline && p.outline.group && Array.isArray(p.outline.members)) {
         return p.outline;
       }
-      cur = cur.return;
     }
     return null;
   }
@@ -4616,7 +4799,18 @@ html:not(.dark) #t3-sg-reply-peek {
         orderMap.set(li, seenActiveStart ? 200000 + domIdx : domIdx);
       });
 
-      activeUnits.sort((a, b) => (b.ts - a.ts) || (a.domIdx - b.domIdx));
+      // Keep a manually arranged thread in its native slot until new
+      // activity supersedes that placement. Sort the remaining slots by time.
+      const fixed = unit => unit.lis.some(li => {
+        const row = data.threadsByKey.get(li.getAttribute('data-thread-item'));
+        return row?.activeOrderKey != null && Date.parse(row.activeOrderAt) >= getLastMessageMs(row);
+      });
+      const ordered = activeUnits.filter(unit => !fixed(unit))
+        .sort((a, b) => (b.ts - a.ts) || (a.domIdx - b.domIdx));
+      let slot = 0;
+      for (let i = 0; i < activeUnits.length; i++) {
+        if (!fixed(activeUnits[i])) activeUnits[i] = ordered[slot++];
+      }
       let nextOrd = 1000;
       for (const unit of activeUnits) {
         for (const uLi of unit.lis) {
@@ -4908,11 +5102,15 @@ html:not(.dark) #t3-sg-reply-peek {
       return;
     }
     const observer = new MutationObserver(() => scheduleSync());
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['aria-current', 'aria-expanded', 'aria-busy']
+    });
+    document.addEventListener('animationstart', (e) => {
+      if (e.animationName === 't3-ring') syncRings(e.target);
     });
     window.addEventListener('popstate', scheduleSync);
     window.addEventListener('hashchange', scheduleSync);

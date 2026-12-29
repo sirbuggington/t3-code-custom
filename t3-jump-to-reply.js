@@ -303,6 +303,61 @@ html:not(.dark) [data-t3-jtr-btn="1"]:focus-visible {
     return 14;
   }
 
+  // Give Nightly's own prefetch first chance. Only activate a remaining history
+  // control in this timeline, using its normal loading and scroll anchoring.
+  function queueEarlierTurns(state) {
+    const el = state.scrollEl;
+    const route = location.href;
+    if (state.historyTimer) return;
+    state.historyTimer = setTimeout(() => {
+      state.historyTimer = null;
+      if (!el.isConnected || el !== state.scrollEl || !el.clientHeight || location.href !== route) return;
+      const bounds = el.getBoundingClientRect();
+      const controls = el.querySelectorAll('.messages-timeline-row-frame > .chat-content-lane > button');
+      for (const btn of controls) {
+        if (btn.getAttribute('aria-label') !== 'Load earlier turns' &&
+            btn.textContent.trim() !== 'Load skipped turns') continue;
+        if (btn.disabled || btn.parentElement.querySelector('[role="status"]')) continue;
+        const rect = btn.getBoundingClientRect();
+        if (!rect.height || rect.bottom < bounds.top - 400 || rect.top > bounds.bottom) continue;
+        state.historyCooldown = performance.now() + 750;
+        btn.click();
+        break;
+      }
+    }, Math.max(100, state.historyCooldown - performance.now()));
+  }
+
+  // Nightly pauses prefetch on error, even after its environment reconnects.
+  // The error can arrive after the last scroll, so also watch the rendered header.
+  const retryDelays = [600, 1500, 3500, 8000];
+  function disconnectedHistoryButton(el) {
+    const status = el.querySelector('.chat-content-lane > button[aria-label="Load earlier turns"] + [role="status"]');
+    return status?.textContent.trim() === 'Environment is not connected.' ? status.previousElementSibling : null;
+  }
+
+  function recoverEarlierTurns(state) {
+    const el = state.scrollEl;
+    if (el.scrollTop > 400) {
+      state.historyRetries = 0;
+      clearTimeout(state.retryTimer);
+      state.retryTimer = null;
+      return;
+    }
+    if (state.retryTimer || state.historyRetries >= retryDelays.length) return;
+    if (!disconnectedHistoryButton(el)) return;
+    const route = location.href;
+    state.retryTimer = setTimeout(() => {
+      state.retryTimer = null;
+      if (location.href !== route || state.scrollEl !== el || !el.isConnected || el.scrollTop > 400) return;
+      const button = disconnectedHistoryButton(el);
+      if (!button?.offsetHeight || button.disabled) return;
+      state.historyRetries++;
+      state.historyCooldown = performance.now() + 750;
+      button.click();
+      state.schedule();
+    }, retryDelays[state.historyRetries]);
+  }
+
   function updateViewport(state) {
     const { viewport, btn } = state;
     if (!viewport.isConnected) return;
@@ -316,11 +371,20 @@ html:not(.dark) [data-t3-jtr-btn="1"]:focus-visible {
     if (state.scrollEl !== scrollEl) {
       if (state.scrollEl) {
         state.scrollEl.removeEventListener('scroll', state.onScroll);
+        state.scrollEl.removeEventListener('wheel', state.onWheel);
+        clearTimeout(state.historyTimer);
+        state.historyTimer = null;
+        clearTimeout(state.retryTimer);
+        state.retryTimer = null;
       }
       state.scrollEl = scrollEl;
+      state.historyRetries = 0;
+      state.lastTop = scrollEl.scrollTop;
+      scrollEl.addEventListener('wheel', state.onWheel, { passive: true });
       scrollEl.addEventListener('scroll', state.onScroll, { passive: true });
     }
 
+    recoverEarlierTurns(state);
     const bottomPx = computeComposerBottomOffset(viewport);
     const nextBottomStr = `${bottomPx}px`;
     if (btn.style.getPropertyValue('--t3-jtr-bottom') !== nextBottomStr) {
@@ -361,7 +425,18 @@ html:not(.dark) [data-t3-jtr-btn="1"]:focus-visible {
           } catch {}
         });
       },
+      historyCooldown: 0,
+      onWheel(event) {
+        if (event.deltaY < 0 && state.scrollEl.scrollTop <= 1 && !event.ctrlKey) queueEarlierTurns(state);
+      },
       onScroll() {
+        const top = state.scrollEl.scrollTop;
+        if (top < state.lastTop) queueEarlierTurns(state);
+        else if (top > state.lastTop) {
+          clearTimeout(state.historyTimer);
+          state.historyTimer = null;
+        }
+        state.lastTop = top;
         state.schedule();
       }
     };
