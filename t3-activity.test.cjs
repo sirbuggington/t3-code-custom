@@ -4,6 +4,16 @@ const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(__dirname + '/t3-activity.js', 'utf8');
 const [activity, folds] = require('node:vm').runInNewContext(source + '\n[t3ActivityRows,t3ActivityFolds]', {URLSearchParams});
 
+test('temporary previews include no-project scratch images but exclude ordinary files and attachments', () => {
+  const temporary = require('node:vm').runInNewContext(source + '\nt3TemporaryImagePath', {URLSearchParams});
+  for (const path of ['/Users/test/.t3/scratch/chat/overview.jpg', '/home/test/.t3/scratch/chat/eye01.png',
+    'C:\\Users\\test\\.t3\\scratch\\chat\\frame.png', '/tmp/frame.png', '/private/var/folders/aa/bb/T/frame.png'])
+    assert.equal(temporary(path), true, path);
+  for (const path of ['/Users/test/.t3/userdata/attachments/frame.png', '/Users/test/.t3/scratchpad/frame.png',
+    '/Users/test/project/scratch/frame.png', 'https://example.org/.t3/scratch/chat/frame.png'])
+    assert.equal(temporary(path), false, path);
+});
+
 function project(items, active, historyGaps, native) {
   const rows = [], timelineEntries = [];
   for (const [i, [runId, type, props = {}, attempt = 1]] of items.entries()) {

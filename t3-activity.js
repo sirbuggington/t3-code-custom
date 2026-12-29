@@ -653,6 +653,12 @@ function t3SameActivity(a, b) {
     (a.t3Agents === b.t3Agents || t3AgentDock.sameRun(a.t3Agents, b.t3Agents));
 }
 
+function t3TemporaryImagePath(path) {
+  // No-project chats also put disposable tool output in T3's scratch folder.
+  return /^\/(?:private\/)?(?:tmp\/|var\/folders\/[^/]+\/[^/]+\/T\/)/.test(path) ||
+    /^(?:[A-Za-z]:)?\/(?:Users|home)\/[^/]+\/\.t3\/scratch\//.test(path.replaceAll('\\', '/'));
+}
+
 function t3MakeGallery(React, Context, Gallery) {
   const expanded = new WeakMap();
   const h = React.createElement;
@@ -671,7 +677,7 @@ function t3MakeGallery(React, Context, Gallery) {
       ref:node => { if (node) node.getContext('2d')?.drawImage(preview, 0, 0); }});
   }
   function previewProps(thread, rowId, path, index) {
-    if (!/^\/(?:private\/)?(?:tmp\/|var\/folders\/[^/]+\/[^/]+\/T\/)/.test(path)) return;
+    if (!t3TemporaryImagePath(path)) return;
     const id = JSON.stringify([thread.environmentId, thread.threadId, rowId, path]);
     function remember(event) {
       const img = event.currentTarget;
@@ -688,7 +694,7 @@ function t3MakeGallery(React, Context, Gallery) {
       if (previews.size > previewLimit) previews.delete(previews.keys().next().value);
     }
     return {t3Preload:{loading:index < previewLimit ? 'eager' : 'lazy', onLoadCapture:remember}, t3Unavailable:() =>
-      h(Unavailable, {key:id, id, name:path.split('/').pop()})};
+      h(Unavailable, {key:id, id, name:path.split(/[\\/]/).pop()})};
   }
   function WithPreviews({row}) {
     const {threadRef} = React.use(Context);
