@@ -229,13 +229,19 @@ def bridge_gallery_errors(data: bytes) -> bytes:
     # explanations, loading placeholders, and regular Markdown media behavior.
     props = list(re.finditer(rb'sourceFailed:[\w$]+,unavailableDetail:[\w$]+,alt:[\w$]+,copyMarkdown:[\w$]+,standalone:[\w$]+,className:[\w$]+,style:[\w$]+,frameStyle:[\w$]+,imageProps:([\w$]+)\.imageProps,', data))
     failed = list(re.finditer(rb'if\(!([\w$]+)\.standalone\)\{let [\w$]+;return .{1,40}?!==([\w$]+)\|\|.{1,180}?\.unavailableDetail\?', data))
-    if len(props) != 1 or len(failed) != 1 or failed[0].start() >= props[0].start():
+    loader = list(re.finditer(rb'loading:`lazy`,draggable:!1,className:`invisible absolute inset-0 size-full`', data))
+    if (len(props) != 1 or len(failed) != 1 or len(loader) != 1 or
+            not failed[0].start() < loader[0].start() < props[0].start()):
         print("Gallery preview hook unavailable on this build", file=sys.stderr)
         return data
     at = props[0].end()
-    data = data[:at] + b't3Unavailable:' + props[0][1] + b'.t3Unavailable,' + data[at:]
-    at = failed[0].start()
+    data = data[:at] + b't3Unavailable:%s.t3Unavailable,t3Preload:%s.t3Preload,' % (props[0][1], props[0][1]) + data[at:]
     image, error = failed[0].groups()
+    # The standalone loader is the first img to receive the pixels. Its
+    # replacement may be hidden behind "more" and never fire a lazy load.
+    at = loader[0].end()
+    data = data[:at] + b',...' + image + b'.t3Preload' + data[at:]
+    at = failed[0].start()
     hook = b'if(%s&&!%s.unavailableDetail&&%s.t3Unavailable)return %s.t3Unavailable();' % (error, image, image, image)
     return data[:at] + hook + data[at:]
 

@@ -658,6 +658,7 @@ function t3MakeGallery(React, Context, Gallery) {
   const h = React.createElement;
   // Files viewed by a tool may be removed before the user returns to the chat.
   // Keep only small, detached canvases, never the original or its signed URL.
+  const previewLimit = 48;
   const previews = new Map();
   function Unavailable({id, name}) {
     // An expired tool screenshot without a cached preview has nothing to show.
@@ -669,7 +670,7 @@ function t3MakeGallery(React, Context, Gallery) {
       style:{width:'auto', height:'auto', objectFit:'contain'},
       ref:node => { if (node) node.getContext('2d')?.drawImage(preview, 0, 0); }});
   }
-  function previewProps(thread, rowId, path) {
+  function previewProps(thread, rowId, path, index) {
     if (!/^\/(?:private\/)?(?:tmp\/|var\/folders\/[^/]+\/[^/]+\/T\/)/.test(path)) return;
     const id = JSON.stringify([thread.environmentId, thread.threadId, rowId, path]);
     function remember(event) {
@@ -684,23 +685,44 @@ function t3MakeGallery(React, Context, Gallery) {
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       previews.delete(id);
       previews.set(id, canvas);
-      if (previews.size > 48) previews.delete(previews.keys().next().value);
+      if (previews.size > previewLimit) previews.delete(previews.keys().next().value);
     }
-    return {imageProps:{onLoadCapture:remember}, t3Unavailable:() =>
+    return {t3Preload:{loading:index < previewLimit ? 'eager' : 'lazy', onLoadCapture:remember}, t3Unavailable:() =>
       h(Unavailable, {key:id, id, name:path.split('/').pop()})};
   }
   function WithPreviews({row}) {
     const {threadRef} = React.use(Context);
-    const gallery = React.useMemo(() => !threadRef ? row : {...row, images:row.images.map(image => ({
-      ...image, t3Preview:previewProps(threadRef, row.id, image.path)
+    const gallery = React.useMemo(() => !threadRef ? row : {...row, images:row.images.map((image, index) => ({
+      ...image, t3Preview:previewProps(threadRef, row.id, image.path, index)
     }))}, [row, threadRef]);
     return h(Gallery, {row:gallery});
   }
   return function T3Gallery({row}) {
-    const owner = React.use(Context).workGroupViewState;
+    const {workGroupViewState:owner, threadRef} = React.use(Context);
     const [, refresh] = React.useReducer(n => n + 1, 0);
     const open = expanded.get(owner)?.has(row.id) ?? false;
-    if (row.images.length <= 4) return h(WithPreviews, {row});
+    const host = React.useRef(null);
+    const [count, setCount] = React.useState(0);
+    const collapsible = row.images.length > 4;
+    // An expired image without a preview renders nothing. Fold the remaining
+    // children in order, including replacements and saved canvases.
+    React.useLayoutEffect(() => {
+      const gallery = host.current?.querySelector('[data-image-gallery]');
+      if (!gallery) return;
+      const update = () => {
+        setCount(gallery.childElementCount);
+        // Nightly uses an !important display utility on loaded images.
+        for (const [index, child] of Array.from(gallery.children).entries()) {
+          if (!open && index >= 4) child.style.setProperty('display', 'none', 'important');
+          else if (child.style.display === 'none') child.style.removeProperty('display');
+        }
+      };
+      const observer = new MutationObserver(update);
+      observer.observe(gallery, {childList:true});
+      update();
+      return () => observer.disconnect();
+    }, [collapsible, threadRef, open]);
+    if (!collapsible) return h(WithPreviews, {row});
     function toggle() {
       if (!expanded.has(owner)) expanded.set(owner, new Set());
       const ids = expanded.get(owner);
@@ -708,12 +730,12 @@ function t3MakeGallery(React, Context, Gallery) {
       else ids.add(row.id);
       refresh();
     }
-    const remaining = row.images.length - 4;
-    return h('div', {className:'t3-gallery'},
-      h(WithPreviews, {row:open ? row : {...row, images:row.images.slice(0,4)}}),
-      h('button', {type:'button', 'aria-expanded':open, onClick:toggle,
-        'aria-label':open ? 'Show fewer images' : 'Show all ' + row.images.length + ' images'},
-        open ? 'Show fewer' : '+' + remaining + ' more'));
+    // Keep the overflow mounted so temporary originals can load before cleanup.
+    return h('div', {className:'t3-gallery', ref:host},
+      h(WithPreviews, {row}),
+      count > 4 && h('button', {type:'button', 'aria-expanded':open, onClick:toggle,
+        'aria-label':open ? 'Show fewer images' : 'Show all ' + count + ' images'},
+        open ? 'Show fewer' : '+' + (count - 4) + ' more'));
   };
 }
 

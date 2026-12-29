@@ -138,6 +138,8 @@ def check(directory, files, html, notes=True, stock=None):
         "Caramel read aloud": injected("t3Reader.synthesize(", "127.0.0.1:49676/", "t3VoiceControls =") and injected(".t3CaramelBar??") and 't3-caramel-audio.js' in files,
         "Activity filters": injected("t3ActivityRows(", "t3ActivityHidden(", "t3ActivityFolds(", "Update:", "t3-act-error", "Answer:", "t3Entries:", "?T3Activity:", "const T3Activity=t3MakeActivity(") and picker and
             b".t3-act-bar" in (directory/"t3-model-picker.css").read_bytes(),
+        "Tool image previews": injected("const T3Gallery=t3MakeGallery(", ".t3Preview,", "t3Preload:", "gallery.childElementCount") and
+            injected(".t3Unavailable()", ".t3Preload,", "t3Preload:"),
         "Background update folding": injected("t3Folds=t3ActivityFolds(", "const updates = t3UpdateIds(rows,", "answered.has(reply)", "updates.has(row.id)", "updateRow:row", "retainedAssistantReplyEntryIds:", "foldBackgroundUpdates:"),
         "Update steps": injected("=t3UpdateSteps.useView(", "t3UpdateSteps.rows(t3ActivityRows(", "?T3UpdateStep:", "=t3UpdateSteps.text(", "t3-step-body", ".t3Step!=="),
         "Sidebar agent count": sidebar and injected("=t3UseSidebarAgents(", "globalThis.t3SidebarAgentCount =", ".descendantSubagentsAtom?.(") and
