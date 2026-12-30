@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Smart Settle · Private preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--foreground,CanvasText);font-variant-numeric:tabular-nums}
+main{max-width:760px;margin:0 auto;--dim:var(--muted-foreground,GrayText);--line:var(--border,color-mix(in srgb,currentColor 15%,transparent));--wash:var(--secondary,color-mix(in srgb,currentColor 8%,transparent));--teal:var(--success,SeaGreen);--blue:var(--info,SteelBlue);--gold:var(--warning,DarkGoldenRod)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark}}
+h1,p{margin:0}
+h1{font-size:19px;font-weight:640;letter-spacing:-.45px}
+.top,.controls,.context,.head,.item,.labels{display:flex;align-items:center;gap:10px}
+.top,.head,.controls,.labels{justify-content:space-between;flex-wrap:wrap}
+.context,small,.notes,.reason,.stat,summary{color:var(--dim);font-size:12px}
+.context{gap:6px;flex-wrap:wrap}
+.top{gap:3px 10px}
+.mode{font-weight:580;color:var(--teal)}
+.controls{margin:15px 0 12px;gap:8px}
+.selector{background:var(--wash);border-radius:10px;padding:3px;display:flex;gap:2px}
+button,summary{cursor:pointer;touch-action:manipulation}
+button{font:inherit;font-weight:530;font-size:13px;line-height:1.3;white-space:nowrap;background:none;color:inherit;border:0;border-radius:7px;padding:7px 12px}
+button:hover{background:var(--wash)}
+button:focus-visible,summary:focus-visible,.list:focus-visible{outline:2px solid var(--ring,Highlight);outline-offset:-2px}
+.selector button{color:var(--dim)}
+.selector button[aria-pressed=true]{background:var(--background,Canvas);color:var(--foreground,CanvasText);box-shadow:0 1px 4px #0002}
+.bar{display:flex;gap:2px;height:9px;overflow:hidden;border-radius:4px}
+.bar span{transition:width .15s ease;border-radius:2px}
+.bar [data-key=group]{background:var(--teal)}
+.bar [data-key=kept]{background:color-mix(in srgb,var(--dim) 60%,transparent)}
+.bar [data-key=uncertain]{background:var(--gold)}
+.labels{margin:8px 0 10px;gap:4px}
+.labels button{font-size:13px;font-weight:520;padding:6px 9px;color:var(--dim);border:1px solid transparent}
+.labels button[aria-pressed=true]{border-color:var(--line);color:inherit;background:var(--wash)}
+.labels b{font-weight:660;margin-left:5px;color:var(--foreground,CanvasText)}
+.labels button:before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--dim)}
+.labels [data-key=group]:before{background:var(--teal)}
+.labels [data-key=uncertain]:before{background:var(--gold)}
+.head{padding:2px 0 6px;gap:4px;min-height:32px;color:var(--dim);font-size:12px}
+.head button{font-size:12px;padding:3px 6px;color:var(--blue)}
+.head span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.list{border-block:1px solid var(--line);max-height:342px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.item{min-height:61px;padding:9px 3px 9px 0;gap:12px}
+.item+.item{border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
+.info{flex:1;min-width:0}
+.title{font-weight:530;font-size:14px;line-height:1.32;overflow-wrap:anywhere;text-wrap:pretty}
+.reason{font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.mark{color:var(--blue);border:1px solid var(--line);font-size:12px;padding:6px 10px;border-radius:8px}
+.age{font-size:13px;font-weight:510;text-align:right;min-width:48px}
+.age small{display:block;font-size:11px}
+.empty{padding:24px 0;font-size:13px;line-height:1.6;color:var(--dim)}
+.notes{padding:10px 0 0;line-height:1.5}
+details{margin-top:6px}
+summary{font-weight:570;color:inherit}
+details p{margin:6px 0}
+@media(max-width:490px){
+h1{font-size:17px}.selector button{padding:7px 8px;font-size:12px}.controls{margin:11px 0}
+.selector{flex:auto}.selector button{flex:1}.labels button{padding:6px 4px;font-size:12px}
+.labels button:before{width:6px;height:6px;margin-right:4px}.labels b{margin-left:3px}.labels{gap:0}
+.item{gap:7px}.title{font-size:13px}.age{font-size:12px;min-width:34px}.reason{font-size:11.5px}.mark{padding:6px 8px}
+}
+@media(prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+<main>
+  <div class="top">
+    <h1>Smart Settle <span class="mode">preview</span></h1>
+    <div class="context" id="source"></div>
+  </div>
+  <div class="controls">
+    <div class="selector" role="group" aria-label="Minimum quiet time">
+      <button data-delay="12">12 hours</button><button data-delay="24">24 hours</button>
+    </div>
+    <div class="selector" role="group" aria-label="Messages from you">
+      <button data-short="0">All chats</button><button data-short="1">1–2 messages</button>
+    </div>
+  </div>
+  <div class="bar" role="img" aria-label="Chat breakdown">
+    <span data-key="group"></span><span data-key="kept"></span><span data-key="uncertain"></span>
+  </div>
+  <div class="labels" role="group" aria-label="Review each group">
+    <button data-key="group">Quiet<b></b></button>
+    <button data-key="kept">Protected<b></b></button>
+    <button data-key="uncertain">Unknown<b></b></button>
+  </div>
+  <div class="head">
+    <span id="status" role="status"></span>
+    <button id="reset" hidden>Reset picks</button>
+  </div>
+  <div class="list" role="list" aria-label="Chats in selected group" tabindex="0"></div>
+  <div class="notes">
+    <p id="note"></p>
+    <p>Nothing moves in T3. This estimate can’t check drafts, running terminals, live PR watches, local unread flags, focus, when you left or activity that hasn’t synced.</p>
+    <details>
+      <summary>How this estimate works</summary>
+      <p>Quiet is an upper bound. The latest successful run must have an explicit final reply marked visited and no recorded blocker. A visit cannot confirm you read it. Unknown chats stay visible.</p>
+      <p>Time starts at the latest recorded run activity, reply, prompt, open, visit event or snooze wake. An asterisk means the visit event is missing. Times are rounded down. The short filter counts your direct messages, local to the branch for forks.</p>
+      <p>Keep moves a chat to Protected in this preview. Review it there to undo. This page never sends a command to T3.</p>
+    </details>
+  </div>
+</main>
+<script type="application/json" id="data"><!--SNAPSHOT--></script>
+<script>
+"use strict";
+const {rows,asOf} = JSON.parse(document.getElementById("data").textContent);
+const $ = selector => document.querySelector(selector);
+const each = (selector,cb) => document.querySelectorAll(selector).forEach(cb);
+const list = $(".list");
+const versions = new Set(rows.filter(r=>r.version).map(r=>r.version));
+const savedKey = "t3.smart-settle.preview.kept.v1";
+const kept = new Set();
+let delay = 12, short = false, section = "group", persistent = true;
+try {
+  for(const version of JSON.parse(localStorage.getItem(savedKey) || "[]")) {
+    if(versions.has(version)) kept.add(version);
+  }
+} catch { persistent = false; }
+$("#source").textContent = "Mac · " + asOf;
+function save() {
+  try {
+    if(persistent) localStorage.setItem(savedKey,JSON.stringify([...kept]));
+  } catch { persistent = false; }
+}
+function classify(r) {
+  if(r.state==="unknown") return ["uncertain", r.reason];
+  if(r.state==="protected") return ["kept", r.reason];
+  if(kept.has(r.version)) return ["kept","Kept by you"];
+  if(short && (r.count>2 || r.count<1)) return ["kept","Outside the short filter"];
+  if(r.minutes<delay*60) return ["kept","Under " + delay + " hours"];
+  return ["group",""];
+}
+function node(parent,tag,cls,content) {
+  const el = document.createElement(tag);
+  el.className=cls;
+  if(content!=null) el.textContent=content;
+  parent.append(el);
+  return el;
+}
+function render(restoreIndex) {
+  const groups={group:[],kept:[],uncertain:[]};
+  for(const row of rows) {
+    const [bucket,reason]=classify(row);
+    groups[bucket].push({...row,reason});
+  }
+  each("[data-delay]",b=>b.setAttribute("aria-pressed",+b.dataset.delay===delay));
+  each("[data-short]",b=>b.setAttribute("aria-pressed",Boolean(+b.dataset.short)===short));
+  each(".bar span",b=>{
+    const n=groups[b.dataset.key].length;
+    b.hidden=!n;
+    b.style.width=(100*n/(rows.length||1))+"%";
+  });
+  $(".bar").setAttribute("aria-label",groups.group.length+" quiet, "+groups.kept.length+" protected, "+groups.uncertain.length+" unknown");
+  each(".labels button",b=>{
+    b.setAttribute("aria-pressed",section===b.dataset.key);
+    b.querySelector("b").textContent=groups[b.dataset.key].length;
+  });
+  $("#status").textContent=groups.group.length+" of "+rows.length+" could move to Quiet · "+(rows.length-groups.group.length)+" stay visible";
+  $("#reset").hidden=!kept.size;
+  $("#note").textContent=kept.size
+    ? kept.size+" kept by you in this preview. Undo in Protected."+(persistent?"":" Picks last until you close the page.")
+    : "Select Keep on any chat you’d want left in the sidebar.";
+  const position=list.scrollTop;
+  list.replaceChildren();
+  groups[section].sort((a,b)=>Number(kept.has(b.version))-Number(kept.has(a.version)) ||
+    (b.minutes??-1)-(a.minutes??-1) || a.title.localeCompare(b.title));
+  for(const [index,r] of groups[section].entries()) {
+    const box=node(list,"div","item");
+    box.setAttribute("role","listitem");
+    const info=node(box,"div","info");
+    node(info,"div","title",r.title);
+    const count=r.count+(r.fork?" local":"")+(r.count===1?" message":" messages");
+    node(info,"div","reason",[r.project,count,r.reason].filter(Boolean).join(" · "));
+    if(r.minutes!=null) {
+      const age=node(box,"div","age",Math.floor(r.minutes/60)+"h"+(r.approximate?"*":""));
+      node(age,"small","","quiet");
+    }
+    if(section==="group" || kept.has(r.version)) {
+      const picked=kept.has(r.version);
+      const btn=node(box,"button","mark",picked?"Undo":"Keep");
+      btn.setAttribute("aria-label",(picked?"Undo keep for ":"Keep visible ")+r.title);
+      btn.onclick=()=>{
+        if(picked) kept.delete(r.version); else kept.add(r.version);
+        save();
+        render(index);
+      };
+    }
+  }
+  if(!groups[section].length) node(list,"div","empty",section==="group"
+    ? "No matches for this rule. All chats stay visible." : "No chats in this group.");
+  if(restoreIndex==null) list.scrollTop=0;
+  else {
+    list.scrollTop=position;
+    const buttons=list.querySelectorAll("button");
+    (buttons[Math.min(restoreIndex,buttons.length-1)] || $('.labels button[aria-pressed="true"]')).focus({preventScroll:true});
+  }
+}
+each("[data-delay]",b=>b.onclick=()=>{delay=+b.dataset.delay;section="group";render()});
+each("[data-short]",b=>b.onclick=()=>{short=Boolean(+b.dataset.short);section="group";render()});
+each(".labels button",b=>b.onclick=()=>{section=b.dataset.key;render()});
+$("#reset").onclick=()=>{kept.clear();save();render();$('.labels button[aria-pressed="true"]').focus()};
+render();
+</script>
+</html>

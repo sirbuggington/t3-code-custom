@@ -45,6 +45,14 @@ The effort picker omits Max and marks Ultra with amber chevrons and Persistent w
 
 The chat header also includes **Settle** and **Snooze** on eligible threads. If Nightly's native preset helpers are unavailable, Snooze still offers **Custom…**.
 
+## Smart Settle preview
+
+Run `/usr/bin/python3 -B smart_settle.py` from this checkout to generate a private snapshot of open Mac-hosted chats. Open the printed HTML file to compare 12 and 24 hours of quiet across all chats or just those with one or two messages from you. **Keep** marks an exception for that reply in the preview. Review or undo it under **Protected**.
+
+The tool opens the T3 database read-only. It runs on demand and leaves the live sidebar, unread flags and native two-day setting alone. A matching chat is only a possibility. The snapshot cannot verify actual reading, departure, drafts, live terminal and watch activity, local unread flags or unsynced devices.
+
+The generated file contains chat and project titles. Keep it private. It stays outside the repo in a new private directory under `~/.t3`. A browser that allows local storage saves only opaque identifiers for replies you mark. Run `/usr/bin/python3 -B smart_settle.test.py` for synthetic checks.
+
 ## Astra voice prompts
 
 Requires Nightly 6106 or newer with native WAV support. The composer integration was tested with Nightly 6120. The Control shortcut works in T3 with one Astra model selected. It fires on key release so other Control shortcuts still work. Hover over the live waveform to see the input name.
